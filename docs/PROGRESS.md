@@ -5,6 +5,39 @@
 Записываются: сделанное с результатом проверок, решения и их причины, известные проблемы.
 Порядок задач и статусы — `docs/TASKS.md`.
 
+## 2026-11-30 — R0 начат: workspace, сервер, образ Docker
+
+### Сделано
+
+1. Контракт `agent-ctx/R0-TOOLS-CONTRACT.md`.
+2. Cargo workspace: `finflow-core` (`Kopecks`), `finflow-app` (`Principal`, `Role`, `AppError`),
+   `finflow-ai` (интерфейсы `ChatBackend`, `OcrEngine`), `finflow-server` (axum: `GET /api/health`,
+   `POST /api/data` с `healthCheck`, статика `web/` с отдачей `index.html`, команды `serve`, `version`, `healthcheck`).
+3. `scripts\test.bat` и `scripts\build.bat` (+ `.sh`): бэкап → fmt, clippy `-D warnings`, тесты → release-сборка.
+4. `deploy/Dockerfile` (rust:1-slim → debian:bookworm-slim, пользователь `finflow`), `.dockerignore`.
+
+### Проверено
+
+- `scripts\test.bat`: 12 тестов проходят, clippy и fmt без замечаний.
+- `scripts\build.bat`: release-сборка, `finflow-server.exe` 1,4 МБ.
+- Сервер на тестовом порту: `/api/health` → `{"ok":true,"version":"0.1.0"}`; неизвестное действие → `400`
+  с текстом «Неизвестное действие: …» в UTF-8.
+- Образ `finflow-server:r0`: 129 МБ, работает от `uid=10001(finflow)`, в `/data` и `/srv/web` пусто,
+  файлов `*.db` и `.env*` в образе нет, `finflow-server healthcheck` внутри контейнера выходит с кодом 0.
+
+### Найдено по пути
+
+- На машине есть `gcc` из MinGW (WinLibs UCRT, установлен через winget). Для сборки SQLite в составе ядра
+  этого достаточно, поэтому R1 и R2 не ждут VS Build Tools. MSVC нужен только для Tauri (R5) и Android (R9).
+- В установленной версии tower-http (0.6.11) нет `call_fallback_on_io_error`; при отсутствующем каталоге
+  статики сервер отдаёт 404, а не заглушку. Заглушка показывается, только если каталог есть без `index.html`.
+- axum 0.8 не позволяет встраивать сервис в корень (`nest_service("/")`) — используется `fallback_service`.
+
+### Решение по правилу денег
+
+`Kopecks::from_major` округляет дробную копейку, как `toMinor` в legacy, а не отвергает её. Отвергается
+только нечисловое значение; дробная копейка — ошибка лишь в `from_minor_exact`.
+
 ## 2026-11-30 — этап Д0 начат: репозиторий, легаси, контракт, первые документы
 
 ### Решения владельца (30.11.2026)

@@ -1,0 +1,17 @@
+.git
+.github
+.zcode
+target
+backups
+data
+legacy
+web/node_modules
+web/dist
+**/*.db
+**/.env
+**/.env.*
+models
+*.md
+agent-ctx
+docs
+templates

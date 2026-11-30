@@ -1,0 +1,33 @@
+# syntax=docker/dockerfile:1
+# Образ сервера FinFlow: сборка Rust, затем маленький runtime.
+# В образе нет базы, копий, секретов и моделей — они живут в томе /data.
+ARG RUST_IMAGE=rust:1-slim-bookworm
+
+FROM ${RUST_IMAGE} AS build
+WORKDIR /app
+# Сначала только манифесты — слой зависимостей кэшируется отдельно от кода.
+COPY Cargo.toml Cargo.lock ./
+COPY crates ./crates
+ARG PROFILE=release
+RUN cargo build --${PROFILE} -p finflow-server
+
+FROM debian:bookworm-slim AS runtime
+RUN apt-get update \
+ && apt-get install -y --no-install-recommends ca-certificates tzdata \
+ && rm -rf /var/lib/apt/lists/* \
+ && useradd --system --uid 10001 --home-dir /data --shell /usr/sbin/nologin finflow \
+ && mkdir -p /data /srv/web && chown -R finflow:finflow /data /srv/web
+COPY --from=build /app/target/release/finflow-server /usr/local/bin/finflow-server
+
+ENV DATA_DIR=/data \
+    FINFLOW_WEB_DIR=/srv/web \
+    PORT=3000 \
+    HOSTNAME=0.0.0.0 \
+    TZ=Europe/Moscow
+VOLUME ["/data"]
+USER finflow
+EXPOSE 3000
+HEALTHCHECK --interval=30s --timeout=10s --start-period=10s --retries=3 \
+  CMD ["finflow-server", "healthcheck"]
+ENTRYPOINT ["finflow-server"]
+CMD ["serve"]
