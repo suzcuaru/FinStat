@@ -45,12 +45,77 @@ async fn main() {
             Ok(())
         }
         "healthcheck" => healthcheck(cfg).await,
+        "migrate" => migrate(&cfg).await,
+        "check" => check(&cfg).await,
         other => Err(format!("Неизвестная команда: {other}").into()),
     };
     if let Err(error) = result {
         eprintln!("Ошибка: {error}");
         std::process::exit(1);
     }
+}
+
+fn database_path(cfg: &Config) -> Result<PathBuf, Box<dyn std::error::Error>> {
+    match std::env::var("FINFLOW_DB_PATH") {
+        Ok(path) if !path.is_empty() => Ok(PathBuf::from(path)),
+        _ => Ok(cfg.data_dir.join("db").join("finflow.db")),
+    }
+}
+
+/// Применяет миграции к базе и печатает, что было сделано.
+async fn migrate(cfg: &Config) -> Result<(), Box<dyn std::error::Error>> {
+    let path = database_path(cfg)?;
+    if let Some(parent) = path.parent() {
+        std::fs::create_dir_all(parent)?;
+    }
+    let (_pool, report) = finflow_core::open_and_migrate(&path).await?;
+    println!("База: {}", path.display());
+    println!("Применено миграций: {}", report.applied.len());
+    for name in &report.applied {
+        println!("  + {name}");
+    }
+    println!("Распознано по журналу Prisma: {}", report.adopted.len());
+    for name in &report.adopted {
+        println!("  = {name}");
+    }
+    Ok(())
+}
+
+/// Применяет миграции и сверяет остатки счетов с журналом. Код выхода 1 при расхождениях.
+async fn check(cfg: &Config) -> Result<(), Box<dyn std::error::Error>> {
+    migrate(cfg).await?;
+    let path = database_path(cfg)?;
+    let pool = finflow_core::connect(&path).await?;
+    let mut conn = pool.acquire().await?;
+    let integrity = finflow_core::ledger_integrity(&mut conn, None).await?;
+    let (accounts,): (i64,) = sqlx::query_as::<_, (i64,)>("SELECT count(*) FROM Account")
+        .fetch_one(&mut *conn)
+        .await?;
+    let (entries,): (i64,) = sqlx::query_as::<_, (i64,)>("SELECT count(*) FROM Entry")
+        .fetch_one(&mut *conn)
+        .await?;
+    let (postings,): (i64,) = sqlx::query_as::<_, (i64,)>("SELECT count(*) FROM Posting")
+        .fetch_one(&mut *conn)
+        .await?;
+    println!("Счетов: {accounts}, записей журнала: {entries}, проводок: {postings}");
+    println!(
+        "Записей, не сходящихся в ноль: {}",
+        integrity.unbalanced_entries
+    );
+    println!(
+        "Счетов с расхождением остатка: {}",
+        integrity.mismatches.len()
+    );
+    for m in &integrity.mismatches {
+        println!(
+            "  {}: в базе {} коп., по журналу {} коп.",
+            m.account_id, m.stored_minor, m.ledger_minor
+        );
+    }
+    if integrity.unbalanced_entries != 0 || !integrity.mismatches.is_empty() {
+        std::process::exit(1);
+    }
+    Ok(())
 }
 
 async fn serve(cfg: Config) -> Result<(), Box<dyn std::error::Error>> {
