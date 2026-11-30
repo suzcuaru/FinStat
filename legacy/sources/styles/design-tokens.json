@@ -1,0 +1,292 @@
+{
+  "_comment": "Извлечено из src/app/globals.css, tailwind.config.ts и settings-tab.tsx 24.11.2026. Оригиналы лежат рядом; при их изменении этот файл устаревает.",
+  "colorSpace": "oklch",
+  "radius": {
+    "base": "0.625rem",
+    "sm": "calc(var(--radius) - 4px)",
+    "md": "calc(var(--radius) - 2px)",
+    "lg": "var(--radius)",
+    "xl": "calc(var(--radius) + 4px)"
+  },
+  "semantic": {
+    "light": {
+      "--radius": "0.625rem",
+      "--primary-rgb": "16, 185, 129",
+      "--background": "oklch(0.985 0.003 100)",
+      "--foreground": "oklch(0.145 0.005 250)",
+      "--card": "oklch(0.99 0.003 100)",
+      "--card-foreground": "oklch(0.145 0.005 250)",
+      "--popover": "oklch(0.99 0.003 100)",
+      "--popover-foreground": "oklch(0.145 0.005 250)",
+      "--primary": "oklch(0.527 0.15 155.71)",
+      "--primary-foreground": "oklch(0.985 0 0)",
+      "--secondary": "oklch(0.952 0.005 100)",
+      "--secondary-foreground": "oklch(0.205 0.006 250)",
+      "--muted": "oklch(0.955 0.005 100)",
+      "--muted-foreground": "oklch(0.5 0.01 250)",
+      "--accent": "oklch(0.95 0.01 250)",
+      "--accent-foreground": "oklch(0.205 0.006 250)",
+      "--destructive": "oklch(0.577 0.245 27.325)",
+      "--border": "oklch(0.915 0.004 250)",
+      "--input": "oklch(0.915 0.004 250)",
+      "--ring": "oklch(0.527 0.15 155.71)",
+      "--chart-1": "oklch(0.696 0.17 162.48)",
+      "--chart-2": "oklch(0.527 0.15 155.71)",
+      "--chart-3": "oklch(0.398 0.07 155)",
+      "--chart-4": "oklch(0.828 0.12 84.429)",
+      "--chart-5": "oklch(0.769 0.15 70.08)",
+      "--sidebar": "oklch(0.985 0.003 250)",
+      "--sidebar-foreground": "oklch(0.145 0.005 250)",
+      "--sidebar-primary": "oklch(0.527 0.15 155.71)",
+      "--sidebar-primary-foreground": "oklch(0.985 0 0)",
+      "--sidebar-accent": "oklch(0.95 0.01 250)",
+      "--sidebar-accent-foreground": "oklch(0.205 0.006 250)",
+      "--sidebar-border": "oklch(0.915 0.004 250)",
+      "--sidebar-ring": "oklch(0.527 0.15 155.71)"
+    },
+    "dark": {
+      "--primary-rgb": "52, 211, 153",
+      "--background": "oklch(0.13 0.003 250)",
+      "--foreground": "oklch(0.985 0.003 250)",
+      "--card": "oklch(0.18 0.005 250)",
+      "--card-foreground": "oklch(0.985 0.003 250)",
+      "--popover": "oklch(0.18 0.005 250)",
+      "--popover-foreground": "oklch(0.985 0.003 250)",
+      "--primary": "oklch(0.696 0.17 162.48)",
+      "--primary-foreground": "oklch(0.13 0.003 250)",
+      "--secondary": "oklch(0.23 0.008 250)",
+      "--secondary-foreground": "oklch(0.985 0.003 250)",
+      "--muted": "oklch(0.23 0.008 250)",
+      "--muted-foreground": "oklch(0.65 0.012 250)",
+      "--accent": "oklch(0.23 0.01 250)",
+      "--accent-foreground": "oklch(0.985 0.003 250)",
+      "--destructive": "oklch(0.704 0.191 22.216)",
+      "--border": "oklch(1 0 0 / 8%)",
+      "--input": "oklch(1 0 0 / 12%)",
+      "--ring": "oklch(0.696 0.17 162.48)",
+      "--chart-1": "oklch(0.696 0.17 162.48)",
+      "--chart-2": "oklch(0.527 0.15 155.71)",
+      "--chart-3": "oklch(0.769 0.15 70.08)",
+      "--chart-4": "oklch(0.627 0.2 303.9)",
+      "--chart-5": "oklch(0.645 0.246 16.439)",
+      "--sidebar": "oklch(0.155 0.005 250)",
+      "--sidebar-foreground": "oklch(0.985 0.003 250)",
+      "--sidebar-primary": "oklch(0.696 0.17 162.48)",
+      "--sidebar-primary-foreground": "oklch(0.985 0 0)",
+      "--sidebar-accent": "oklch(0.23 0.01 250)",
+      "--sidebar-accent-foreground": "oklch(0.985 0.003 250)",
+      "--sidebar-border": "oklch(1 0 0 / 8%)",
+      "--sidebar-ring": "oklch(0.696 0.17 162.48)"
+    }
+  },
+  "tailwindThemeVars": {
+    "--background": "--color-background",
+    "--foreground": "--color-foreground",
+    "--font-geist-sans": "--font-sans",
+    "--font-geist-mono": "--font-mono",
+    "--sidebar-ring": "--color-sidebar-ring",
+    "--sidebar-border": "--color-sidebar-border",
+    "--sidebar-accent-foreground": "--color-sidebar-accent-foreground",
+    "--sidebar-accent": "--color-sidebar-accent",
+    "--sidebar-primary-foreground": "--color-sidebar-primary-foreground",
+    "--sidebar-primary": "--color-sidebar-primary",
+    "--sidebar-foreground": "--color-sidebar-foreground",
+    "--sidebar": "--color-sidebar",
+    "--chart-5": "--color-chart-5",
+    "--chart-4": "--color-chart-4",
+    "--chart-3": "--color-chart-3",
+    "--chart-2": "--color-chart-2",
+    "--chart-1": "--color-chart-1",
+    "--ring": "--color-ring",
+    "--input": "--color-input",
+    "--border": "--color-border",
+    "--destructive": "--color-destructive",
+    "--accent-foreground": "--color-accent-foreground",
+    "--accent": "--color-accent",
+    "--muted-foreground": "--color-muted-foreground",
+    "--muted": "--color-muted",
+    "--secondary-foreground": "--color-secondary-foreground",
+    "--secondary": "--color-secondary",
+    "--primary-foreground": "--color-primary-foreground",
+    "--primary": "--color-primary",
+    "--popover-foreground": "--color-popover-foreground",
+    "--popover": "--color-popover",
+    "--card-foreground": "--color-card-foreground",
+    "--card": "--color-card",
+    "--radius": "--radius-lg"
+  },
+  "staticHexScales": {
+    "error": {
+      "25": "#fff5f4",
+      "50": "#ffdcda",
+      "100": "#ffc5c1",
+      "200": "#ffa19b",
+      "300": "#ff7a72",
+      "400": "#ff574d",
+      "500": "#ff3838",
+      "600": "#e92215",
+      "700": "#d21a0e",
+      "800": "#be170c",
+      "900": "#ab0a00"
+    },
+    "metal": {
+      "25": "#f9fafb",
+      "50": "#f0f3f9",
+      "100": "#e9eff6",
+      "200": "#d7dfe9",
+      "300": "#afbaca",
+      "400": "#8897ae",
+      "500": "#5e718d",
+      "600": "#455468",
+      "700": "#3d4a5c",
+      "800": "#2d3643",
+      "900": "#1c222b"
+    },
+    "primary": {
+      "25": "#f2f5ff",
+      "50": "#e8edff",
+      "100": "#aebfff",
+      "200": "#94abff",
+      "300": "#6f8eff",
+      "400": "#4a72ff",
+      "500": "#1b4dff",
+      "600": "#0f3cd9",
+      "700": "#042bb2",
+      "800": "#042185",
+      "900": "#00114a"
+    },
+    "success": {
+      "25": "#eafef5",
+      "50": "#d7f8e9",
+      "100": "#8fe7b8",
+      "200": "#48d28e",
+      "300": "#2fd181",
+      "400": "#1db469",
+      "500": "#11a75c",
+      "600": "#0a9952",
+      "700": "#048746",
+      "800": "#046a37",
+      "900": "#02542b"
+    },
+    "warning": {
+      "25": "#fff9df",
+      "50": "#fff2c4",
+      "100": "#ffe99d",
+      "200": "#f7dc7c",
+      "300": "#f8d34f",
+      "400": "#f5c61e",
+      "500": "#e9b90b",
+      "600": "#d8a800",
+      "700": "#b18a00",
+      "800": "#896b00",
+      "900": "#624d00"
+    }
+  },
+  "fonts": {
+    "uiDefault": "system-ui, -apple-system, sans-serif",
+    "bundledViaNextFont": [
+      {
+        "family": "Geist",
+        "variable": "--font-geist-sans",
+        "subsets": [
+          "latin"
+        ]
+      },
+      {
+        "family": "Geist Mono",
+        "variable": "--font-geist-mono",
+        "subsets": [
+          "latin"
+        ]
+      }
+    ],
+    "selectable": [
+      {
+        "name": "system",
+        "css": "'system-ui, -apple-system, sans-serif'"
+      },
+      {
+        "name": "Inter",
+        "css": "\"'Inter', sans-serif\""
+      },
+      {
+        "name": "Roboto",
+        "css": "\"'Roboto', sans-serif\""
+      },
+      {
+        "name": "Open Sans",
+        "css": "\"'Open Sans', sans-serif\""
+      },
+      {
+        "name": "Nunito",
+        "css": "\"'Nunito', sans-serif\""
+      },
+      {
+        "name": "Montserrat",
+        "css": "\"'Montserrat', sans-serif\""
+      }
+    ],
+    "googleFontCssUrls": [
+      {
+        "font": "Inter",
+        "url": "https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap"
+      },
+      {
+        "font": "Roboto",
+        "url": "https://fonts.googleapis.com/css2?family=Roboto:wght@400;500;700&display=swap"
+      },
+      {
+        "font": "Open Sans",
+        "url": "https://fonts.googleapis.com/css2?family=Open+Sans:wght@400;500;600;700&display=swap"
+      },
+      {
+        "font": "Nunito",
+        "url": "https://fonts.googleapis.com/css2?family=Nunito:wght@400;600;700&display=swap"
+      },
+      {
+        "font": "Montserrat",
+        "url": "https://fonts.googleapis.com/css2?family=Montserrat:wght@400;500;600;700&display=swap"
+      }
+    ],
+    "userUploaded": {
+      "storage": "localStorage",
+      "note": "файл шрифта пользователь загружает в Настройки → Внешний вид; в репозитории файлов шрифтов нет",
+      "keys": [
+        "finflow-custom-font-data",
+        "finflow-custom-font-name",
+        "finflow-font-family (= __custom__)"
+      ]
+    }
+  },
+  "_note_scales": "Шкалы metal/success/error/warning пришли из палитры Keep React и дублируют их в tailwind.config.ts. В собственных компонентах используйте семантические токены, а не эти шкалы.",
+  "legacyHslWrappedVars": {
+    "primary": {
+      "DEFAULT": "--primary",
+      "foreground": "--primary-foreground"
+    },
+    "secondary": {
+      "DEFAULT": "--secondary",
+      "foreground": "--secondary-foreground"
+    },
+    "accent": {
+      "DEFAULT": "--accent",
+      "foreground": "--accent-foreground"
+    },
+    "muted": {
+      "DEFAULT": "--muted",
+      "foreground": "--muted-foreground"
+    },
+    "destructive": {
+      "DEFAULT": "--destructive",
+      "foreground": "--destructive-foreground"
+    },
+    "card": {
+      "DEFAULT": "--card",
+      "foreground": "--card-foreground"
+    },
+    "popover": {
+      "DEFAULT": "--popover",
+      "foreground": "--popover-foreground"
+    }
+  }
+}

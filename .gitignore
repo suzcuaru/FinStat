@@ -1,0 +1,31 @@
+# Зависимости и результаты сборки
+node_modules/
+target/
+dist/
+.next/
+out/
+*.tsbuildinfo
+
+# Резервные копии и данные
+backups/
+data/
+*.db
+*.db-wal
+*.db-shm
+*.sqlite
+
+# Секреты (примеры конфигурации остаются в репозитории)
+.env
+.env.*
+!.env.example
+!.env.*.example
+
+# Скачанные модели AI
+models/
+
+# ОС и редакторы
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/
+*.log

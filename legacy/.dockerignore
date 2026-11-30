@@ -1,0 +1,55 @@
+# Сборка образа FinFlow. База, копии и секреты в образ не попадают.
+
+# зависимости и сборка
+node_modules
+.next
+out
+build
+dist-electron
+
+# рабочие данные и секреты — в образ не входят
+db
+backups
+data
+.env
+.env.*
+!.env.docker.example
+
+# git
+.git
+.gitignore
+
+# настольное приложение и тесты
+electron
+tests
+tsconfig.electron.json
+
+# служебное и документация
+docs
+agent-ctx
+reports
+sources
+skills
+examples
+mini-services
+upload
+download
+.zcode
+.zscripts
+.claude
+.z-ai-config
+prompt
+test
+*.log
+dev.log
+dev.out.log
+server.log
+worklog.md
+README.md
+
+# старая песочница
+Caddyfile
+
+# локальные артефакты
+*.tsbuildinfo
+next-env.d.ts

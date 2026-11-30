@@ -1,0 +1,251 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "sqlite"
+  url      = env("DATABASE_URL")
+}
+
+// ─── Users & Sessions ────────────────────────────────────────────────
+model User {
+  id                  String   @id
+  name                String   @unique
+  passwordHash        String
+  role                String   @default("user")  // admin | user
+  onboardingCompleted Boolean  @default(false)
+  aiEnabled           Boolean  @default(false)
+  transactionPeriod   String   @default("this-month")
+  aiProviders         String   @default("[]")   // JSON array of provider configs
+  activeAiProvider    String   @default("")      // Name of the active provider (empty = built-in)
+  createdAt           DateTime @default(now())
+  updatedAt           DateTime @updatedAt
+
+  sessions           Session[]
+  accounts           Account[]
+  categories         Category[]
+  transactions       Transaction[]
+  budgets            Budget[]
+  goals              Goal[]
+  recurringItems     RecurringTransaction[]
+  settings           Setting[]
+  ledgerAccounts     LedgerAccount[]
+  entries            Entry[]
+  backups            Backup[]
+}
+
+model Session {
+  id        String   @id // SHA-256 of the session token (the token itself is only in the cookie)
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  expiresAt DateTime
+  createdAt DateTime @default(now())
+}
+
+// ─── Accounts ────────────────────────────────────────────────────────
+model Account {
+  id        String   @id
+  name      String
+  type      String   // cash | bank | card | savings | investment | credit
+  balance   Float    @default(0)
+  currency  String   @default("RUB")
+  color     String   @default("#3b82f6")
+  excludeFromBalance Boolean @default(false)
+  // Credit card / loan specific fields
+  creditLimit       Float?    // Credit limit (for credit cards)
+  interestRate      Float?    // Annual interest rate (%)
+  gracePeriodDays   Int?      // Interest-free grace period (days)
+  paymentDueDay     Int?      // Day of month when payment is due (1-31)
+  minimumPayment    Float?    // Minimum monthly payment
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  userId String
+  user   User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  transactions    Transaction[]
+  toTransactions  Transaction[]   @relation("TransferTo")
+  recurringItems  RecurringTransaction[]
+}
+
+// ─── Categories ──────────────────────────────────────────────────────
+model Category {
+  id    String @id
+  name  String
+  type  String // income | expense
+  icon  String
+  color String
+
+  userId String
+  user   User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  transactions   Transaction[]
+  budgets        Budget[]
+  recurringItems RecurringTransaction[]
+}
+
+// ─── Transactions ────────────────────────────────────────────────────
+model Transaction {
+  id          String   @id
+  type        String   // income | expense | transfer
+  amount      Float
+  description String   @default("")
+  categoryId  String
+  accountId   String
+  toAccountId String?
+  date        DateTime
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  userId String
+  user   User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  category Category @relation(fields: [categoryId], references: [id], onDelete: Restrict)
+  account  Account  @relation(fields: [accountId], references: [id], onDelete: Cascade)
+  toAccount Account? @relation("TransferTo", fields: [toAccountId], references: [id], onDelete: SetNull)
+
+  // Journal entries that record this operation (one per write, reversed by later entries)
+  ledgerEntries   Entry[]
+}
+
+// ─── Budgets ─────────────────────────────────────────────────────────
+model Budget {
+  id         String  @id
+  categoryId String
+  amount     Float
+  month      String  // Format: "2025-01"
+
+  userId String
+  user   User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  category Category @relation(fields: [categoryId], references: [id], onDelete: Cascade)
+}
+
+// ─── Goals ───────────────────────────────────────────────────────────
+model Goal {
+  id            String   @id
+  name          String
+  targetAmount  Float
+  currentAmount Float    @default(0)
+  deadline      DateTime?
+  color         String   @default("#3b82f6")
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+
+  userId String
+  user   User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+}
+
+// ─── Recurring Transactions ──────────────────────────────────────────
+model RecurringTransaction {
+  id            String   @id
+  type          String   // income | expense | transfer
+  amount        Float
+  description   String   @default("")
+  categoryId    String
+  accountId     String
+  frequency     String   // daily | weekly | monthly | yearly
+  dayOfWeek     Int?
+  dayOfMonth    Int?
+  startDate     DateTime
+  endDate       DateTime?
+  lastGenerated DateTime?
+  isActive      Boolean  @default(true)
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+
+  userId String
+  user   User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  category Category @relation(fields: [categoryId], references: [id], onDelete: Restrict)
+  account  Account  @relation(fields: [accountId], references: [id], onDelete: Cascade)
+}
+
+// ─── AI Chat History ─────────────────────────────────────────────────
+model AiChatMessage {
+  id        String   @id @default(cuid())
+  role      String   // user | assistant | tool
+  content   String
+  createdAt DateTime @default(now())
+}
+
+// ─── Settings (per-user key-value store) ──────────────────────────
+model Setting {
+  id        String   @id @default(cuid())
+  key       String   // e.g. "accentColor", "fontSize", "currencyBase", etc.
+  value     String   // JSON-serialized value
+  updatedAt DateTime @updatedAt
+
+  // NULL = system flag shared by all users (e.g. "ledger-built")
+  userId String?
+  user   User?   @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, key])
+}
+
+// ─── Currency Rates (CBR API cache) ────────────────────────────────
+model CurrencyRate {
+  id        String   @id @default(cuid())
+  code      String   // USD, EUR, CNY, etc.
+  rate      Float    // Rate relative to RUB
+  name      String   // Full name, e.g. "Доллар США"
+  fetchedAt DateTime // When this rate was fetched from CBR
+}
+
+// ─── Backups ───────────────────────────────────────────────────────
+model Backup {
+  id        String   @id @default(cuid())
+  data      String   // JSON dump of one user's data
+  createdAt DateTime @default(now())
+
+  userId String
+  user   User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+}
+
+// ─── Ledger: journal of postings (source of truth for account balances) ──
+// Money is stored in minor units (kopecks). Every Entry's postings add up to zero.
+model LedgerAccount {
+  id        String   @id            // same id as the Account or Category it mirrors
+  kind      String                  // asset | expense | income | equity
+  ownerType String                  // account | category | system
+  currency  String   @default("RUB")
+  archived  Boolean  @default(false)
+  createdAt DateTime @default(now())
+
+  // NULL for the shared plan-of-accounts system entries (equity-opening, uncategorized-*)
+  userId String?
+  user   User?   @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  postings  Posting[]
+}
+
+model Entry {
+  id            String        @id
+  kind          String                  // transaction | reversal | opening | adjustment
+  date          DateTime
+  description   String        @default("")
+  source        String        @default("manual")
+  transactionId String?
+  transaction   Transaction?  @relation(fields: [transactionId], references: [id], onDelete: SetNull)
+  relatedEntryId String?                // entry being reversed or adjusted
+  createdAt     DateTime      @default(now())
+
+  userId String
+  user   User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  postings      Posting[]
+
+  @@index([transactionId])
+}
+
+model Posting {
+  id              String        @id @default(cuid())
+  entryId         String
+  entry           Entry         @relation(fields: [entryId], references: [id], onDelete: Cascade)
+  ledgerAccountId String
+  ledgerAccount   LedgerAccount @relation(fields: [ledgerAccountId], references: [id], onDelete: Restrict)
+  amountMinor     Int                     // signed, in minor units
+
+  @@index([entryId])
+  @@index([ledgerAccountId])
+}

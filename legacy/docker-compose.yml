@@ -1,0 +1,66 @@
+name: finflow
+
+services:
+  app:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    image: finflow:local
+    restart: unless-stopped
+    ports:
+      # По умолчанию приложение доступно только с локальной машины.
+      # Открыть в сеть: FINFLOW_BIND=0.0.0.0 (или IP адаптера) в .env.docker.
+      - "${FINFLOW_BIND:-127.0.0.1}:${FINFLOW_PORT:-3000}:3000"
+    env_file:
+      # Необязательный файл с переменными (см. .env.docker.example).
+      - path: ./.env.docker
+        required: false
+    environment:
+      # Каталог данных внутри контейнера (том).
+      DATA_DIR: /data
+      DATABASE_URL: file:/data/db/custom.db
+      PORT: "3000"
+      HOSTNAME: 0.0.0.0
+      # Секрет шифрования; пусто — генерируется в <том>/.finflow-secret.
+      FINFLOW_SECRET: ${FINFLOW_SECRET:-}
+      # Часовой пояс расписания копий.
+      TZ: ${TZ:-Europe/Moscow}
+      # Планировщик копий: 1 — включён, 0 — выключен.
+      FINFLOW_JOBS: ${FINFLOW_JOBS:-1}
+      # 1 — доверять заголовкам обратного прокси (включите вместе с профилем https).
+      TRUST_PROXY: ${TRUST_PROXY:-}
+    volumes:
+      # Каталог данных на хосте: база (db/custom.db), копии (backups/app),
+      # секрет (.finflow-secret). Перенос на другую машину — копия каталога целиком.
+      - "${FINFLOW_DATA:-./data}:/data"
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:'+(process.env.PORT||3000)+'/').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
+      interval: 30s
+      timeout: 10s
+      retries: 5
+      start_period: 45s
+
+  # HTTPS-прокси. Включение: поместить в .env.docker строки
+  #   FINFLOW_DOMAIN=finflow.example.com
+  #   TRUST_PROXY=1
+  # и запустить: docker compose --profile https up -d
+  caddy:
+    image: caddy:2
+    profiles: ["https"]
+    restart: unless-stopped
+    depends_on:
+      - app
+    ports:
+      - "${FINFLOW_HTTP_BIND:-0.0.0.0}:80:80"
+      - "${FINFLOW_HTTP_BIND:-0.0.0.0}:443:443"
+      - "${FINFLOW_HTTP_BIND:-0.0.0.0}:443:443/udp"
+    environment:
+      FINFLOW_DOMAIN: ${FINFLOW_DOMAIN:-localhost}
+    volumes:
+      - ./deploy/Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+
+volumes:
+  caddy_data:
+  caddy_config:
