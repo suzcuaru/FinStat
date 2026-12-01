@@ -1,0 +1,64 @@
+# FinFlow — локальный запуск в контейнере.
+#   docker compose -f deploy/docker-compose.yml up -d --build
+# Приложение доступно на http://127.0.0.1:3000 (только с этой машины по умолчанию).
+# Переменные — в файле deploy/.env.docker (образец: deploy/.env.docker.example).
+name: finflow
+
+services:
+  app:
+    build:
+      context: ..
+      dockerfile: deploy/Dockerfile
+    image: finflow-server:local
+    restart: unless-stopped
+    ports:
+      # По умолчанию — только локальная машина. Открыть в сеть: FINFLOW_BIND=0.0.0.0
+      - "${FINFLOW_BIND:-127.0.0.1}:${FINFLOW_PORT:-3000}:3000"
+    env_file:
+      - path: ./.env.docker
+        required: false
+    environment:
+      DATA_DIR: /data
+      FINFLOW_DB_PATH: /data/db/finflow.db
+      PORT: "3000"
+      HOSTNAME: 0.0.0.0
+      # Ключ шифрования секретов; пусто — генерируется при первом запуске (этап R4).
+      FINFLOW_SECRET: ${FINFLOW_SECRET:-}
+      TZ: ${TZ:-Europe/Moscow}
+      # Планировщик копий: 1 — включён, 0 — выключен (этап R4).
+      FINFLOW_JOBS: ${FINFLOW_JOBS:-1}
+      # 1 — доверять заголовкам обратного прокси (включить вместе с профилем https).
+      TRUST_PROXY: ${TRUST_PROXY:-}
+    volumes:
+      # Данные на хосте: база (db/finflow.db), копии (backups/app), секрет.
+      # Перенос на другую машину — копия каталога целиком.
+      - "${FINFLOW_DATA:-./data}:/data"
+    healthcheck:
+      test: ["CMD", "finflow-server", "healthcheck"]
+      interval: 30s
+      timeout: 10s
+      retries: 5
+      start_period: 15s
+
+  # HTTPS-прокси. Включение: в .env.docker задать FINFLOW_DOMAIN=… и TRUST_PROXY=1,
+  # затем docker compose -f deploy/docker-compose.yml --profile https up -d
+  caddy:
+    image: caddy:2
+    profiles: ["https"]
+    restart: unless-stopped
+    depends_on:
+      - app
+    ports:
+      - "${FINFLOW_HTTP_BIND:-0.0.0.0}:80:80"
+      - "${FINFLOW_HTTP_BIND:-0.0.0.0}:443:443"
+      - "${FINFLOW_HTTP_BIND:-0.0.0.0}:443:443/udp"
+    environment:
+      FINFLOW_DOMAIN: ${FINFLOW_DOMAIN:-localhost}
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+
+volumes:
+  caddy_data:
+  caddy_config:

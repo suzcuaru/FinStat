@@ -1,0 +1,15 @@
+# FinFlow — HTTPS-прокси (профиль https в docker-compose.yml).
+# Домен задаётся переменной FINFLOW_DOMAIN (см. .env.docker.example).
+# Caddy сам получает и продлевает сертификат Let's Encrypt и перенаправляет
+# HTTP (80) на HTTPS (443). Приложению достаточно TRUST_PROXY=1 — заголовки
+# X-Forwarded-* Caddy ставит сам.
+
+{$FINFLOW_DOMAIN:localhost} {
+	encode zstd gzip
+
+	reverse_proxy app:3000
+
+	header {
+		Strict-Transport-Security "max-age=15552000"
+	}
+}

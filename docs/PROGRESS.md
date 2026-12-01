@@ -5,6 +5,26 @@
 Записываются: сделанное с результатом проверок, решения и их причины, известные проблемы.
 Порядок задач и статусы — `docs/TASKS.md`.
 
+## 2026-12-01 — R3: контейнеры
+
+### Сделано
+
+1. `deploy/Dockerfile`: три стадии — интерфейс на Bun, сервер на Rust, runtime `debian:bookworm-slim` без root. Образ 136 МБ.
+2. `deploy/docker-compose.yml`, `deploy/Caddyfile`, `deploy/.env.docker.example`: приложение и необязательный HTTPS-прокси (профиль `https`).
+3. `deploy/kubernetes/finflow.yaml` и `README.md`: Namespace, ConfigMap, Secret, PVC, Deployment (1 реплика, `Recreate`), Service, Ingress.
+
+### Проверено
+
+- `docker compose -f deploy/docker-compose.yml up -d --no-build` на пустом томе: `/api/health` — 200; `/` отдаёт страницу интерфейса; статика отдаётся (JS 1,66 МБ).
+- Первая регистрация в контейнере — роль администратора; cookie `finflow_session; HttpOnly; SameSite=Lax`.
+- Счёт создан через API; после `--force-recreate` счёт на месте, сессия действует, `finflow-server check` внутри контейнера: 1 счёт, 1 запись, 2 проводки, расхождений нет.
+- В томе `/data` лежат `db/finflow.db` и файлы WAL; в образе файлов `*.db` и `.env*` нет.
+
+### Не проверено
+
+- Манифесты Kubernetes не применялись: кластера на машине нет. Нужен локальный кластер (kind или minikube) — задача R3-3.
+- Профиль `https` с Caddy не запускался.
+
 ## 2026-12-01 — R1 закрыт, R2 (основная часть): сервер с интерфейсом работает на копии реальной базы
 
 ### Сделано

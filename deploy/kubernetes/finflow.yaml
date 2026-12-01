@@ -1,0 +1,155 @@
+# FinFlow — сервер в Kubernetes. Применение (по умолчанию — пространство имён finflow):
+#   kubectl apply -f deploy/kubernetes/
+# Образ собирается из корня репозитория:
+#   docker build -f deploy/Dockerfile -t finflow-server:<версия> .
+#
+# Ограничение SQLite: ровно одна копия сервера и один том ReadWriteOnce.
+# Обновление идёт с короткой паузой (стратегия Recreate).
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: finflow
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: finflow
+  namespace: finflow
+data:
+  DATA_DIR: /data
+  FINFLOW_DB_PATH: /data/db/finflow.db
+  PORT: "3000"
+  HOSTNAME: 0.0.0.0
+  TZ: Europe/Moscow
+  # Планировщик копий: 1 — включён, 0 — выключен.
+  FINFLOW_JOBS: "1"
+  # 1 — доверять заголовкам обратного прокси за Ingress (X-Forwarded-For, X-Forwarded-Proto).
+  TRUST_PROXY: "1"
+---
+# Ключ шифрования секретов в базе. Значение — 32 случайных байта в base64:
+#   head -c 32 /dev/urandom | base64
+apiVersion: v1
+kind: Secret
+metadata:
+  name: finflow
+  namespace: finflow
+type: Opaque
+stringData:
+  FINFLOW_SECRET: "CHANGE-ME"
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: finflow-data
+  namespace: finflow
+spec:
+  accessModes: ["ReadWriteOnce"]
+  resources:
+    requests:
+      storage: 1Gi
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: finflow
+  namespace: finflow
+  labels:
+    app: finflow
+spec:
+  replicas: 1
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      app: finflow
+  template:
+    metadata:
+      labels:
+        app: finflow
+    spec:
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 10001
+        runAsGroup: 10001
+        fsGroup: 10001
+      terminationGracePeriodSeconds: 30
+      containers:
+        - name: finflow
+          image: finflow-server:0.1.0
+          imagePullPolicy: IfNotPresent
+          args: ["serve"]
+          ports:
+            - name: http
+              containerPort: 3000
+          envFrom:
+            - configMapRef:
+                name: finflow
+            - secretRef:
+                name: finflow
+          resources:
+            requests:
+              cpu: 50m
+              memory: 64Mi
+            limits:
+              memory: 512Mi
+          readinessProbe:
+            httpGet:
+              path: /api/health
+              port: http
+            periodSeconds: 10
+          livenessProbe:
+            httpGet:
+              path: /api/health
+              port: http
+            periodSeconds: 30
+            timeoutSeconds: 5
+          startupProbe:
+            exec:
+              command: ["finflow-server", "healthcheck"]
+            periodSeconds: 5
+            failureThreshold: 12
+          volumeMounts:
+            - name: data
+              mountPath: /data
+      volumes:
+        - name: data
+          persistentVolumeClaim:
+            claimName: finflow-data
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: finflow
+  namespace: finflow
+spec:
+  selector:
+    app: finflow
+  ports:
+    - name: http
+      port: 80
+      targetPort: http
+---
+# Вход по HTTPS за обратным прокси. Класс контроллера и домен задаются при установке.
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: finflow
+  namespace: finflow
+  annotations:
+    nginx.ingress.kubernetes.io/proxy-body-size: 8m
+spec:
+  ingressClassName: nginx
+  tls:
+    - hosts: ["finflow.example.com"]
+      secretName: finflow-tls
+  rules:
+    - host: finflow.example.com
+      http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: finflow
+                port:
+                  name: http
