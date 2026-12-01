@@ -948,6 +948,87 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn demo_data_is_created_only_for_an_empty_user_and_keeps_balances() {
+        let app = app().await;
+        let (router, cookie) = registered(&app, "demo").await;
+
+        let res = router
+            .clone()
+            .oneshot(post_with(&cookie, r#"{"action":"initializeDemo"}"#))
+            .await
+            .unwrap();
+        assert_eq!(res.status(), StatusCode::OK, "{:?}", body_json(res).await);
+        let data = body_json(res).await;
+        assert_eq!(data["success"], json!(true));
+        assert_eq!(data["accounts"].as_array().unwrap().len(), 4);
+        assert_eq!(data["budgets"].as_array().unwrap().len(), 5);
+        assert_eq!(data["goals"].as_array().unwrap().len(), 2);
+        assert_eq!(data["recurring"].as_array().unwrap().len(), 3);
+        let transactions = data["transactions"].as_array().unwrap().len();
+        assert!(
+            (66..=114).contains(&transactions),
+            "operations {transactions}"
+        );
+        // Остатки демо-счетов заданы числами; журнал построен так, что они сохранились
+        let total: f64 = data["accounts"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|a| a["balance"].as_f64().unwrap())
+            .sum();
+        assert!((total - 1_160_800.0).abs() < 0.001, "total {total}");
+
+        let res = router
+            .clone()
+            .oneshot(post_with(&cookie, r#"{"action":"checkIntegrity"}"#))
+            .await
+            .unwrap();
+        let ledger = body_json(res).await["ledger"].clone();
+        assert_eq!(ledger["unbalancedEntries"], json!(0));
+        assert_eq!(ledger["correctedBalances"], json!(0));
+
+        // Повторный вызов ничего не меняет: данные уже есть
+        let res = router
+            .clone()
+            .oneshot(post_with(&cookie, r#"{"action":"initializeDemo"}"#))
+            .await
+            .unwrap();
+        assert_eq!(
+            body_json(res).await["accounts"].as_array().unwrap().len(),
+            4
+        );
+
+        // Сброс пересоздаёт демо-данные
+        let res = router
+            .clone()
+            .oneshot(post_with(&cookie, r#"{"action":"resetData"}"#))
+            .await
+            .unwrap();
+        let data = body_json(res).await;
+        assert_eq!(data["accounts"].as_array().unwrap().len(), 4);
+        assert_eq!(data["categories"].as_array().unwrap().len(), 15);
+
+        // Очистка оставляет только стандартные категории
+        let res = router
+            .clone()
+            .oneshot(post_with(&cookie, r#"{"action":"clearAllData"}"#))
+            .await
+            .unwrap();
+        let data = body_json(res).await;
+        assert!(data["accounts"].as_array().unwrap().is_empty());
+        assert_eq!(data["categories"].as_array().unwrap().len(), 15);
+        let res = router
+            .clone()
+            .oneshot(post_with(&cookie, r#"{"action":"checkIntegrity"}"#))
+            .await
+            .unwrap();
+        assert_eq!(
+            body_json(res).await["ledger"]["correctedBalances"],
+            json!(0)
+        );
+    }
+
+    #[tokio::test]
     async fn unknown_address_serves_index_html_for_spa_routes() {
         let dir = std::env::temp_dir().join(format!("finflow-server-spa-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);

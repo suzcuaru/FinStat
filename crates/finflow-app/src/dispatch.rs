@@ -190,15 +190,21 @@ pub async fn dispatch(
         "importData" => actions::import_data(ctx, &actor, v).await?,
         "clearAllData" => {
             actions::clear_all_user_data(ctx, &user.id).await?;
-            json!({ "success": true })
+            refreshed_payload(ctx, &user.id).await?
         }
-        "resetData" | "initializeDemo" => {
-            return Err(AppError::new(
-                501,
-                "Демо-данные переносятся на следующем шаге",
-            ));
+        "resetData" => {
+            crate::demo::reset_and_seed_demo_data(&ctx.pool, &user.id).await?;
+            refreshed_payload(ctx, &user.id).await?
         }
-
+        "initializeDemo" => {
+            let mut tx = ctx.pool.begin().await.map_err(crate::store::db)?;
+            crate::demo::seed_demo_data(&mut tx, &user.id).await?;
+            finflow_core::rebuild_ledger(&mut tx, &user.id)
+                .await
+                .map_err(crate::store::ledger)?;
+            tx.commit().await.map_err(crate::store::db)?;
+            refreshed_payload(ctx, &user.id).await?
+        }
         // ─── Настройки ───
         "getSettings" | "getAllSettings" => actions::get_settings(ctx, &user.id).await?,
         "setSetting" => actions::set_setting(ctx, &user.id, v).await?,
@@ -229,4 +235,11 @@ pub async fn dispatch(
         }
     };
     Ok(result)
+}
+
+/// Данные пользователя после массовой замены: `{ success: true, ...данные }`, как в legacy.
+async fn refreshed_payload(ctx: &Ctx, user_id: &str) -> Result<Value, AppError> {
+    let mut payload = crate::store::data_payload(&ctx.pool, user_id).await?;
+    payload["success"] = json!(true);
+    Ok(payload)
 }

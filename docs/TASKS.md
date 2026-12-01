@@ -63,8 +63,10 @@
 | R2-4 | HTTP: cookie, маршруты входа, `GET` и `POST /api/data` | К | готово 01.12.2026 | Сквозной тест: регистрация → вход → счёт → операция → остаток из журнала |
 | R2-5 | Проверка на копии реальной базы с интерфейсом | К | готово 01.12.2026 | 4 счёта, 87 операций, 15 категорий; расход, доход, удаление, правка — остатки верные; чужой счёт → 400; целостность 0/0 |
 | R2-6 | Команда `admin set-password` | К | готово 01.12.2026 | Пароль в `FINFLOW_NEW_PASSWORD` |
-| R2-7 | Осталось: `/api/currency` (ЦБ), `/api/ai-chat`, `/api/ai-tools`, демо-данные (`resetData`, `initializeDemo`) | К | не начато | Сейчас отвечают 501 |
-| R2-8 | Отдельные тесты изоляции двух пользователей через HTTP | К | не начато | |
+| R2-7a | `/api/currency`: курсы и индикаторы ЦБ | К | готово 01.12.2026 | `finflow-app/src/currency.rs`; проверено на живом ЦБ: курсы USD/EUR/CNY с предыдущими значениями, ключевая ставка, инфляция, RUONIA, резервы, история за 30 дней |
+| R2-7b | Демо-данные: `initializeDemo`, `resetData`, `clearAllData` с полным ответом | К | готово 01.12.2026 | `finflow-app/src/demo.rs`; тест: 4 счёта, 5 бюджетов, 2 цели, 3 регулярных платежа, остатки счетов сохранены, целостность 0/0 |
+| R2-7c | Осталось: `/api/ai-chat`, `/api/ai-tools` | К | не начато | Отвечают 404; переносятся вместе с R8 через OpenAI-совместимого провайдера |
+| R2-8 | Отдельные тесты изоляции двух пользователей через HTTP | К | готово 01.12.2026 | Второй пользователь видит только своё; чужие идентификаторы — «не найдено»; действия администратора — 403 |
 
 ## R3. Сервер — контейнеры
 
@@ -79,7 +81,7 @@
 
 | ID | Задача | Исполнитель | Чекпоинты | Комментарии |
 |---|---|---|---|---|
-| Д0-16 | Скиллы и агенты из стейджинга, обновить `.zcode/config.json` | К | не начато | Рекомендации агента: writing-plans; docker-expert + kubernetes-specialist → finflow-devops; security-auditor → finflow-security; MCP: rust-analyzer-mcp, context7 |
+| Д0-16 | Скиллы и агенты из стейджинга, обновить `.zcode/config.json` | К | готово 01.12.2026 | Установлены `k8s-manifest-generator` и `finflow-planning` (адаптированы, MIT), агенты `finflow-devops` и `finflow-security`, MCP `rust-analyzer`; происхождение — `.zcode/THIRD-PARTY.md`. Рекомендации агента: writing-plans; docker-expert + kubernetes-specialist → finflow-devops; security-auditor → finflow-security; MCP: rust-analyzer-mcp, context7 |
 
 ## R3–R10
 

@@ -778,9 +778,19 @@ pub async fn rebuild_ledger(
         .await?;
     ensure_system_ledger_accounts(tx).await?;
 
-    let accounts: Vec<(String, String, f64, String)> = sqlx::query_as(
-        "SELECT id, currency, balance, createdAt FROM Account WHERE userId = ? ORDER BY createdAt ASC",
-    ).bind(user_id).fetch_all(&mut *tx).await?;
+    // Даты читаются по имени из столбца с CAST: в базе они бывают и числом, и текстом
+    let accounts: Vec<(String, String, f64, String)> = sqlx::query(
+        "SELECT id, currency, balance, CAST(createdAt AS TEXT) AS createdAtText FROM Account WHERE userId = ? ORDER BY createdAt ASC",
+    )
+    .bind(user_id)
+    .fetch_all(&mut *tx)
+    .await?
+    .iter()
+    .map(|row| {
+        use sqlx::Row as _;
+        (row.get("id"), row.get("currency"), row.get("balance"), row.get("createdAtText"))
+    })
+    .collect();
     let categories: Vec<(String, String)> =
         sqlx::query_as("SELECT id, type FROM Category WHERE userId = ?")
             .bind(user_id)
@@ -796,13 +806,28 @@ pub async fn rebuild_ledger(
         Option<String>,
         String,
     );
-    let transactions: Vec<TransactionRow> = sqlx::query_as(
-        r#"SELECT id, type, amount, description, categoryId, accountId, toAccountId, date
+    let transactions: Vec<TransactionRow> = sqlx::query(
+        r#"SELECT id, type, amount, description, categoryId, accountId, toAccountId, CAST(date AS TEXT) AS dateText
                FROM "Transaction" WHERE userId = ? ORDER BY date ASC, createdAt ASC"#,
     )
     .bind(user_id)
     .fetch_all(&mut *tx)
-    .await?;
+    .await?
+    .iter()
+    .map(|row| {
+        use sqlx::Row as _;
+        (
+            row.get("id"),
+            row.get("type"),
+            row.get("amount"),
+            row.get("description"),
+            row.get("categoryId"),
+            row.get("accountId"),
+            row.get("toAccountId"),
+            row.get("dateText"),
+        )
+    })
+    .collect();
 
     for (id, currency, _, created_at) in &accounts {
         sqlx::query(
