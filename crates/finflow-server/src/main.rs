@@ -742,6 +742,195 @@ mod tests {
         );
     }
 
+    /// Регистрирует пользователя и возвращает маршрутизатор с его cookie.
+    async fn registered(app: &App, name: &str) -> (Router, String) {
+        let router = router(app.clone(), PathBuf::from("does-not-exist"));
+        let body = format!(r#"{{"name":"{name}","password":"password-{name}"}}"#);
+        let res = router
+            .clone()
+            .oneshot(json_post("/api/auth/register", &body))
+            .await
+            .unwrap();
+        assert_eq!(res.status(), StatusCode::OK, "{:?}", body_json(res).await);
+        let cookie = res
+            .headers()
+            .get(header::SET_COOKIE)
+            .unwrap()
+            .to_str()
+            .unwrap()
+            .split(';')
+            .next()
+            .unwrap()
+            .to_owned();
+        (router, cookie)
+    }
+
+    fn post_with(cookie: &str, body: &str) -> Request<Body> {
+        Request::post("/api/data")
+            .header(header::COOKIE, cookie)
+            .header(header::CONTENT_TYPE, "application/json")
+            .body(Body::from(body.to_owned()))
+            .unwrap()
+    }
+
+    async fn get_with(router: &Router, cookie: &str) -> Value {
+        let res = router
+            .clone()
+            .oneshot(
+                Request::get("/api/data")
+                    .header(header::COOKIE, cookie)
+                    .body(Body::empty())
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+        body_json(res).await
+    }
+
+    #[tokio::test]
+    async fn second_user_is_user_role_and_sees_only_own_data() {
+        let app = app().await;
+        let (router, first) = registered(&app, "first").await;
+        let (router2, second) = registered(&app, "second").await;
+
+        // Первый — администратор, второй — обычный пользователь
+        let me = router2
+            .clone()
+            .oneshot(
+                Request::get("/api/auth/me")
+                    .header(header::COOKIE, &second)
+                    .body(Body::empty())
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+        assert_eq!(body_json(me).await["user"]["role"], json!("user"));
+
+        // Первый создаёт счёт и операцию
+        let res = router.clone().oneshot(post_with(&first, r##"{"action":"addAccount","name":"First","type":"cash","balance":100,"currency":"RUB","color":"#000000"}"##)).await.unwrap();
+        assert_eq!(res.status(), StatusCode::OK, "{:?}", body_json(res).await);
+        let account = body_json(res).await["account"]["id"]
+            .as_str()
+            .unwrap()
+            .to_owned();
+        let data = get_with(&router, &first).await;
+        let category = data["categories"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|c| c["type"] == "expense")
+            .unwrap()["id"]
+            .as_str()
+            .unwrap()
+            .to_owned();
+        let body = format!(
+            r#"{{"action":"addTransaction","type":"expense","amount":10,"categoryId":"{category}","accountId":"{account}","date":"2026-01-15"}}"#
+        );
+        let res = router
+            .clone()
+            .oneshot(post_with(&first, &body))
+            .await
+            .unwrap();
+        assert_eq!(res.status(), StatusCode::OK, "{:?}", body_json(res).await);
+        let txn = body_json(res).await["transaction"]["id"]
+            .as_str()
+            .unwrap()
+            .to_owned();
+
+        // Второй видит только своё: пусто
+        let data = get_with(&router2, &second).await;
+        assert!(data["accounts"].as_array().unwrap().is_empty());
+        assert!(data["transactions"].as_array().unwrap().is_empty());
+
+        // Чужие идентификаторы для второго — «не найдено», даже угаданные
+        let body = format!(
+            r#"{{"action":"addTransaction","type":"expense","amount":1,"categoryId":"{category}","accountId":"{account}","date":"2026-01-15"}}"#
+        );
+        let res = router2
+            .clone()
+            .oneshot(post_with(&second, &body))
+            .await
+            .unwrap();
+        assert_eq!(res.status(), StatusCode::BAD_REQUEST);
+        assert_eq!(
+            body_json(res).await["error"],
+            json!("Указанный счёт не найден")
+        );
+        let res = router2
+            .clone()
+            .oneshot(post_with(
+                &second,
+                &format!(r#"{{"action":"deleteTransaction","id":"{txn}"}}"#),
+            ))
+            .await
+            .unwrap();
+        assert_eq!(res.status(), StatusCode::NOT_FOUND);
+        assert_eq!(
+            body_json(res).await["error"],
+            json!("Транзакция не найдена")
+        );
+        for action in ["updateAccount", "deleteAccount"] {
+            let res = router2
+                .clone()
+                .oneshot(post_with(
+                    &second,
+                    &format!(r#"{{"action":"{action}","id":"{account}","balance":0}}"#),
+                ))
+                .await
+                .unwrap();
+            assert_eq!(res.status(), StatusCode::NOT_FOUND, "{action}");
+        }
+
+        // Остаток первого не изменился: 100 − 10
+        let res = router
+            .clone()
+            .oneshot(post_with(&first, r#"{"action":"getAccounts"}"#))
+            .await
+            .unwrap();
+        let accounts = body_json(res).await["accounts"].as_array().unwrap().clone();
+        assert_eq!(accounts.len(), 1);
+        assert_eq!(accounts[0]["balance"], json!(90.0));
+
+        // Действия администратора второму недоступны
+        for action in [
+            "listUsers",
+            "setUserRole",
+            "setUserPassword",
+            "deleteUser",
+            "listBackups",
+            "createBackupNow",
+        ] {
+            let body = format!(
+                r#"{{"action":"{action}","userId":"usr-nobody","role":"user","newPassword":"another-password"}}"#
+            );
+            let res = router2
+                .clone()
+                .oneshot(post_with(&second, &body))
+                .await
+                .unwrap();
+            assert_eq!(
+                res.status(),
+                StatusCode::FORBIDDEN,
+                "{action}: {:?}",
+                body_json(res).await
+            );
+            assert_eq!(
+                body_json(res).await["error"],
+                json!("Нужны права администратора")
+            );
+        }
+
+        // Администратор видит обоих, но без хешей
+        let res = router
+            .clone()
+            .oneshot(post_with(&first, r#"{"action":"listUsers"}"#))
+            .await
+            .unwrap();
+        let users = body_json(res).await["users"].as_array().unwrap().clone();
+        assert_eq!(users.len(), 2);
+        assert!(users.iter().all(|u| u.get("passwordHash").is_none()));
+    }
+
     #[tokio::test]
     async fn unknown_address_serves_index_html_for_spa_routes() {
         let dir = std::env::temp_dir().join(format!("finflow-server-spa-{}", std::process::id()));
