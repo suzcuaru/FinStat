@@ -5,6 +5,7 @@ use serde::{Deserialize, Serialize};
 pub mod actions;
 pub mod auth;
 pub mod ctx;
+pub mod currency;
 pub mod dispatch;
 pub mod store;
 

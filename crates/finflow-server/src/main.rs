@@ -251,8 +251,24 @@ fn router(app: App, web_dir: PathBuf) -> Router {
         .route("/api/auth/logout", post(logout))
         .route("/api/auth/me", get(me))
         .route("/api/data", get(get_data).post(post_data))
+        .route("/api/currency", get(currency))
         .fallback_service(tower_http::services::ServeDir::new(web_dir).fallback(spa))
         .with_state(app)
+}
+
+/// `GET /api/currency` — курсы валют и индикаторы ЦБ (обращение к ЦБ идёт с сервера).
+async fn currency(axum::extract::RawQuery(query): axum::extract::RawQuery) -> Response {
+    let pairs: Vec<(String, String)> = query
+        .unwrap_or_default()
+        .split('&')
+        .filter(|part| !part.is_empty())
+        .map(|part| match part.split_once('=') {
+            Some((k, v)) => (k.to_owned(), v.to_owned()),
+            None => (part.to_owned(), String::new()),
+        })
+        .collect();
+    let query = finflow_app::currency::CurrencyQuery::from_pairs(&pairs);
+    Json(finflow_app::currency::get_currency(&query).await).into_response()
 }
 
 /// `GET /api/health` — проверка, что сервер жив.
