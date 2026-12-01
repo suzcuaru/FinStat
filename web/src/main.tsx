@@ -1,0 +1,23 @@
+/**
+ * Точка входа SPA. Заменяет legacy/src/app/layout.tsx:
+ * те же обёртки (Providers, Toaster), та же глобальная таблица стилей.
+ * Шрифты Geist подключаются локальными файлами (@fontsource-variable/*)
+ * вместо next/font/google; имена CSS-переменных сохранены (см. fonts.css).
+ */
+import { StrictMode } from 'react'
+import { createRoot } from 'react-dom/client'
+// Шрифты Geist подключены локально (src/fonts.css), без next/font/google
+import './fonts.css'
+import './globals.css'
+import App from './App'
+import { Providers } from '@/components/providers/providers'
+import { Toaster } from '@/components/ui/toaster'
+
+createRoot(document.getElementById('root')!).render(
+  <StrictMode>
+    <Providers>
+      <App />
+    </Providers>
+    <Toaster />
+  </StrictMode>
+)

@@ -6,6 +6,7 @@ license.workspace = true
 rust-version.workspace = true
 
 [dependencies]
+finflow-app = { path = "../finflow-app" }
 finflow-core = { path = "../finflow-core" }
 sqlx = { workspace = true }
 serde = { workspace = true }

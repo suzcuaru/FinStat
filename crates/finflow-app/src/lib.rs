@@ -2,6 +2,12 @@
 
 use serde::{Deserialize, Serialize};
 
+pub mod actions;
+pub mod auth;
+pub mod ctx;
+pub mod dispatch;
+pub mod store;
+
 /// Роль учётной записи.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]

@@ -7,7 +7,7 @@ use sha2::{Digest, Sha256};
 use sqlx::sqlite::{SqliteConnectOptions, SqliteJournalMode, SqlitePoolOptions, SqliteSynchronous};
 use sqlx::{Row, SqlitePool};
 
-/// Миграции в порядке применения. Первые четыре — прежние, без изменений.
+/// Миграции в порядке применения. Первые четыре — прежние, без изменений; далее — новые.
 const MIGRATIONS: &[(&str, &str)] = &[
     (
         "20261124000000_baseline",
@@ -24,6 +24,10 @@ const MIGRATIONS: &[(&str, &str)] = &[
     (
         "20261125110000_data_ownership",
         include_str!("../../../migrations/20261125110000_data_ownership/migration.sql"),
+    ),
+    (
+        "20261130120000_sync_and_receipts",
+        include_str!("../../../migrations/20261130120000_sync_and_receipts/migration.sql"),
     ),
 ];
 
@@ -231,17 +235,18 @@ mod tests {
         let path = temp_db("prisma");
         let (pool, _) = open_and_migrate(&path).await.unwrap();
         // Имитируем прежнюю базу: журнал Prisma есть, нашего журнала нет.
-        sqlx::raw_sql(
+        let names: Vec<String> = MIGRATIONS.iter().map(|(n, _)| format!("'{}'", n)).collect();
+        let rows: Vec<String> = names
+            .iter()
+            .map(|n| format!("({n}, 'x', '2026-11-25T00:00:00', {n}, '2026-11-25T00:00:00', 1)"))
+            .collect();
+        sqlx::raw_sql(&format!(
             "DROP TABLE _finflow_migrations;
              CREATE TABLE _prisma_migrations (id TEXT PRIMARY KEY, checksum TEXT NOT NULL,
                  finished_at TEXT, migration_name TEXT NOT NULL, started_at TEXT NOT NULL,
                  applied_steps_count INTEGER NOT NULL, rolled_back_at TEXT);
-             INSERT INTO _prisma_migrations (id, checksum, finished_at, migration_name, started_at, applied_steps_count)
-             VALUES ('a', 'x', '2026-11-25T00:00:00', '20261124000000_baseline', '2026-11-25T00:00:00', 1),
-                    ('b', 'x', '2026-11-25T00:00:00', '20261124120000_ledger', '2026-11-25T00:00:00', 1),
-                    ('c', 'x', '2026-11-25T00:00:00', '20261125100000_users_sessions', '2026-11-25T00:00:00', 1),
-                    ('d', 'x', '2026-11-25T00:00:00', '20261125110000_data_ownership', '2026-11-25T00:00:00', 1);",
-        )
+             INSERT INTO _prisma_migrations (id, checksum, finished_at, migration_name, started_at, applied_steps_count) VALUES {};",
+            rows.join(", ")))
         .execute(&pool)
         .await
         .unwrap();

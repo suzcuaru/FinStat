@@ -9,6 +9,7 @@
 use sqlx::SqliteConnection;
 
 use crate::db::now_iso;
+use crate::money::Kopecks;
 use crate::postings::{
     build_postings, negate_postings, postings_balance, LedgerRuleError, Operation, OperationType,
     Posting,
@@ -68,7 +69,8 @@ pub struct OperationRecord {
     pub account_id: String,
     pub to_account_id: Option<String>,
     pub category_id: String,
-    pub date: String,
+    /// Дата операции, мс эпохи.
+    pub date: i64,
     pub description: Option<String>,
     pub source: Option<String>,
 }
@@ -77,13 +79,44 @@ pub struct OperationRecord {
 #[derive(Debug, Clone)]
 pub struct EntryInput {
     pub kind: EntryKind,
-    pub date: String,
+    /// Дата записи, мс эпохи.
+    pub date: i64,
     pub description: String,
     pub source: String,
     pub transaction_id: Option<String>,
     pub related_entry_id: Option<String>,
     pub user_id: String,
     pub postings: Vec<Posting>,
+}
+
+/// Дата из хранилища (число мс или текст `ГГГГ-ММ-ДД[ ЧЧ:ММ:СС]`) в мс эпохи. Текст без зоны читается как UTC.
+pub fn stored_date_ms(text: &str) -> i64 {
+    let t = text.trim();
+    if !t.is_empty() && t.chars().all(|c| c.is_ascii_digit()) {
+        return t.parse().unwrap_or(0);
+    }
+    let b = t.as_bytes();
+    if b.len() < 10 || b[4] != 45 || b[7] != 45 {
+        return 0;
+    }
+    let num = |a: usize, z: usize| t.get(a..z).and_then(|x| x.parse::<i64>().ok()).unwrap_or(0);
+    let (y, m, d) = (num(0, 4), num(5, 7), num(8, 10));
+    let (hh, mi, ss) = if b.len() >= 19 {
+        (num(11, 13), num(14, 16), num(17, 19))
+    } else {
+        (0, 0, 0)
+    };
+    (days_from_civil(y, m, d) * 86_400 + hh * 3600 + mi * 60 + ss) * 1000
+}
+
+/// Дней от 1970-01-01 до даты (алгоритм Говарда Хиннанта).
+fn days_from_civil(y: i64, m: i64, d: i64) -> i64 {
+    let y = if m <= 2 { y - 1 } else { y };
+    let era = y.div_euclid(400);
+    let yoe = y - era * 400;
+    let mp = (m + 9) % 12;
+    let doe = yoe * 365 + yoe / 4 - yoe / 100 + (153 * mp + 2) / 5 + d - 1;
+    era * 146_097 + doe - 719_468
 }
 
 /// Идентификатор вида `<префикс>-<32 hex>`.
@@ -110,7 +143,7 @@ pub async fn write_ledger_entry(
     )
     .bind(&id)
     .bind(input.kind.as_str())
-    .bind(&input.date)
+    .bind(input.date)
     .bind(&input.description)
     .bind(&input.source)
     .bind(input.transaction_id.as_deref())
@@ -183,7 +216,7 @@ pub async fn record_operation(
         tx,
         &EntryInput {
             kind: EntryKind::Transaction,
-            date: operation.date.clone(),
+            date: operation.date,
             description: operation.description.clone().unwrap_or_default(),
             source: operation
                 .source
@@ -202,7 +235,7 @@ pub async fn record_operation(
 pub async fn reverse_operation(
     tx: &mut SqliteConnection,
     operation: &OperationRecord,
-    when: &str,
+    when: i64,
 ) -> Result<String, LedgerError> {
     // У изменённой операции несколько записей; отменяется самая свежая.
     let original: Option<(String,)> = match operation.id.as_deref() {
@@ -221,7 +254,7 @@ pub async fn reverse_operation(
         tx,
         &EntryInput {
             kind: EntryKind::Reversal,
-            date: when.to_owned(),
+            date: when,
             description: operation.description.clone().unwrap_or_default(),
             source: operation
                 .source
@@ -455,7 +488,7 @@ mod tests {
             &mut tx,
             &EntryInput {
                 kind: EntryKind::Opening,
-                date: "2026-01-01".into(),
+                date: 1_704_067_200_000,
                 description: "Начальный остаток".into(),
                 source: "manual".into(),
                 transaction_id: None,
@@ -501,7 +534,7 @@ mod tests {
             account_id: account.into(),
             to_account_id: to.map(str::to_owned),
             category_id: category.into(),
-            date: "2026-01-15".into(),
+            date: 1_768_435_200_000,
             description: None,
             source: None,
         }
@@ -561,7 +594,7 @@ mod tests {
         );
         let mut tx = pool.begin().await.unwrap();
         let entry = record_operation(&mut tx, &operation).await.unwrap();
-        let reversal = reverse_operation(&mut tx, &operation, "2026-01-16")
+        let reversal = reverse_operation(&mut tx, &operation, 1_768_521_600_000)
             .await
             .unwrap();
         refresh_account_balances(&mut tx, &["acc-cash".into()], Some("u1"))
@@ -599,7 +632,7 @@ mod tests {
             &mut tx,
             &EntryInput {
                 kind: EntryKind::Adjustment,
-                date: "2026-01-01".into(),
+                date: 1_704_067_200_000,
                 description: String::new(),
                 source: "manual".into(),
                 transaction_id: None,
@@ -646,6 +679,55 @@ mod tests {
         assert!(fixed.mismatches.is_empty());
     }
 
+    #[tokio::test]
+    async fn rebuild_keeps_balances_and_zero_mismatches() {
+        let pool = fresh_db("rebuild").await;
+        seed_user_and_accounts(&pool, "u1").await;
+        insert_transaction(&pool, "u1", "txn-1").await;
+        let mut tx = pool.begin().await.unwrap();
+        record_operation(
+            &mut tx,
+            &op(
+                "u1",
+                Some("txn-1"),
+                OperationType::Expense,
+                2_500,
+                "acc-cash",
+                None,
+                "cat-food",
+            ),
+        )
+        .await
+        .unwrap();
+        refresh_account_balances(&mut tx, &[], Some("u1"))
+            .await
+            .unwrap();
+        tx.commit().await.unwrap();
+        let mut tx = pool.begin().await.unwrap();
+        let report = rebuild_ledger(&mut tx, "u1").await.unwrap();
+        tx.commit().await.unwrap();
+        assert_eq!(report.accounts, 2);
+        assert_eq!(report.transactions, 1);
+        assert_eq!(report.opening_entries, 1);
+        let mut conn = pool.acquire().await.unwrap();
+        let integrity = ledger_integrity(&mut conn, Some("u1")).await.unwrap();
+        assert_eq!(integrity.unbalanced_entries, 0);
+        assert!(integrity.mismatches.is_empty());
+        let (balance,): (f64,) =
+            sqlx::query_as("SELECT balance FROM Account WHERE id = 'acc-cash'")
+                .fetch_one(&mut *conn)
+                .await
+                .unwrap();
+        assert_eq!(balance, 75.0);
+    }
+
+    #[test]
+    fn stored_dates_in_both_formats() {
+        assert_eq!(stored_date_ms("1768435200000"), 1_768_435_200_000);
+        assert_eq!(stored_date_ms("2026-01-15"), 1_768_435_200_000);
+        assert_eq!(stored_date_ms("2024-01-01 00:00:00"), 1_704_067_200_000);
+    }
+
     #[test]
     fn touches_money_flags_money_fields_only() {
         let before = op(
@@ -659,9 +741,203 @@ mod tests {
         );
         let mut after = before.clone();
         after.description = Some("новое описание".into());
-        after.date = "2026-02-01".into();
+        after.date = 1_769_990_400_000;
         assert!(!touches_money(&before, &after));
         after.amount_minor = 200;
         assert!(touches_money(&before, &after));
     }
+}
+
+/// Результат пересборки журнала пользователя.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub struct RebuildReport {
+    pub accounts: usize,
+    pub transactions: usize,
+    pub opening_entries: usize,
+}
+
+/// Пересоздаёт журнал одного пользователя по его текущим счетам, категориям и операциям.
+/// Остатки сохраняются: необъяснённая операциями разница становится вводной записью против `equity-opening`.
+/// Журнал других пользователей не трогается. Вызывается после массовой замены данных;
+/// история сторно при этом теряется.
+pub async fn rebuild_ledger(
+    tx: &mut SqliteConnection,
+    user_id: &str,
+) -> Result<RebuildReport, LedgerError> {
+    sqlx::query("DELETE FROM Posting WHERE entryId IN (SELECT id FROM Entry WHERE userId = ?)")
+        .bind(user_id)
+        .execute(&mut *tx)
+        .await?;
+    sqlx::query("DELETE FROM Entry WHERE userId = ?")
+        .bind(user_id)
+        .execute(&mut *tx)
+        .await?;
+    sqlx::query("DELETE FROM LedgerAccount WHERE userId = ? AND ownerType != 'system'")
+        .bind(user_id)
+        .execute(&mut *tx)
+        .await?;
+    ensure_system_ledger_accounts(tx).await?;
+
+    let accounts: Vec<(String, String, f64, String)> = sqlx::query_as(
+        "SELECT id, currency, balance, createdAt FROM Account WHERE userId = ? ORDER BY createdAt ASC",
+    ).bind(user_id).fetch_all(&mut *tx).await?;
+    let categories: Vec<(String, String)> =
+        sqlx::query_as("SELECT id, type FROM Category WHERE userId = ?")
+            .bind(user_id)
+            .fetch_all(&mut *tx)
+            .await?;
+    type TransactionRow = (
+        String,
+        String,
+        f64,
+        String,
+        String,
+        String,
+        Option<String>,
+        String,
+    );
+    let transactions: Vec<TransactionRow> = sqlx::query_as(
+        r#"SELECT id, type, amount, description, categoryId, accountId, toAccountId, date
+               FROM "Transaction" WHERE userId = ? ORDER BY date ASC, createdAt ASC"#,
+    )
+    .bind(user_id)
+    .fetch_all(&mut *tx)
+    .await?;
+
+    for (id, currency, _, created_at) in &accounts {
+        sqlx::query(
+            "INSERT INTO LedgerAccount (id, kind, ownerType, currency, archived, createdAt, userId)
+             VALUES (?, 'asset', 'account', ?, 0, ?, ?)",
+        )
+        .bind(id)
+        .bind(currency)
+        .bind(created_at)
+        .bind(user_id)
+        .execute(&mut *tx)
+        .await?;
+    }
+    for (id, kind) in &categories {
+        let ledger_kind = if kind == "income" {
+            "income"
+        } else {
+            "expense"
+        };
+        sqlx::query(
+            "INSERT INTO LedgerAccount (id, kind, ownerType, currency, archived, createdAt, userId)
+             VALUES (?, ?, 'category', 'RUB', 0, ?, ?)",
+        )
+        .bind(id)
+        .bind(ledger_kind)
+        .bind(now_iso())
+        .bind(user_id)
+        .execute(&mut *tx)
+        .await?;
+    }
+
+    // Операции, записанные до журнала, могут ссылаться на удалённую категорию.
+    let category_ids: std::collections::BTreeSet<String> =
+        categories.into_iter().map(|(id, _)| id).collect();
+    let mut sums: std::collections::BTreeMap<String, i64> = std::collections::BTreeMap::new();
+
+    for (id, kind, amount, description, category_id, account_id, to_account_id, date) in
+        &transactions
+    {
+        let operation = OperationRecord {
+            id: Some(id.clone()),
+            user_id: user_id.to_owned(),
+            kind: OperationType::parse(kind).unwrap_or(OperationType::Expense),
+            amount_minor: Kopecks::from_major(*amount).unwrap_or_default().get(),
+            account_id: account_id.clone(),
+            to_account_id: to_account_id.clone(),
+            category_id: category_id.clone(),
+            date: 0,
+            description: Some(description.clone()),
+            source: Some("legacy".to_owned()),
+        };
+        let fallback = if operation.kind == OperationType::Income {
+            UNCATEGORIZED_INCOME_ID
+        } else {
+            UNCATEGORIZED_EXPENSE_ID
+        };
+        let category_account = if operation.kind == OperationType::Transfer {
+            None
+        } else if category_ids.contains(category_id) {
+            Some(category_id.clone())
+        } else {
+            Some(fallback.to_owned())
+        };
+        let postings = build_postings(
+            &Operation {
+                kind: operation.kind,
+                amount_minor: operation.amount_minor,
+                account_id: operation.account_id.clone(),
+                to_account_id: operation.to_account_id.clone(),
+            },
+            category_account.as_deref(),
+        )
+        .map_err(LedgerError::Rule)?;
+        write_ledger_entry(
+            tx,
+            &EntryInput {
+                kind: EntryKind::Transaction,
+                date: stored_date_ms(date),
+                description: description.clone(),
+                source: "legacy".to_owned(),
+                transaction_id: Some(id.clone()),
+                related_entry_id: None,
+                user_id: user_id.to_owned(),
+                postings: postings.clone(),
+            },
+        )
+        .await?;
+        for posting in postings {
+            *sums.entry(posting.ledger_account_id).or_default() += posting.amount_minor;
+        }
+    }
+
+    let mut opening_entries = 0usize;
+    for (id, _, balance, created_at) in &accounts {
+        let opening = Kopecks::from_major(*balance).unwrap_or_default().get()
+            - sums.get(id).copied().unwrap_or(0);
+        if opening == 0 {
+            continue;
+        }
+        write_ledger_entry(
+            tx,
+            &EntryInput {
+                kind: EntryKind::Opening,
+                date: stored_date_ms(created_at),
+                description: "Начальный остаток".to_owned(),
+                source: "manual".to_owned(),
+                transaction_id: None,
+                related_entry_id: None,
+                user_id: user_id.to_owned(),
+                postings: vec![
+                    Posting {
+                        ledger_account_id: id.clone(),
+                        amount_minor: opening,
+                    },
+                    Posting {
+                        ledger_account_id: EQUITY_ACCOUNT_ID.to_owned(),
+                        amount_minor: -opening,
+                    },
+                ],
+            },
+        )
+        .await?;
+        opening_entries += 1;
+    }
+
+    refresh_account_balances(tx, &[], Some(user_id)).await?;
+    sqlx::query(
+        "INSERT INTO Setting (id, key, value, updatedAt, userId) VALUES (?, 'ledger-built', ?, ?, NULL)
+         ON CONFLICT(userId, key) DO UPDATE SET value = excluded.value, updatedAt = excluded.updatedAt",
+    )
+    .bind(new_id("set")).bind(now_iso()).bind(now_iso()).execute(&mut *tx).await?;
+
+    Ok(RebuildReport {
+        accounts: accounts.len(),
+        transactions: transactions.len(),
+        opening_entries,
+    })
 }

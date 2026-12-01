@@ -1,100 +1,176 @@
 # 04. Контракт API
 
-Назначение: маршруты HTTP и действия, которые понимает сервер. Версия 1 · 2026-11-30 · статус: черновик.
-Источники: `legacy/src/app/api/**`, `legacy/src/lib/finance/api.ts`, `auth.ts`, `backup-utils.ts`.
-Статус сверки: маршруты входа и помощники клиента — по коду; таблица действий — по разведке,
-построчная сверка с `legacy/src/app/api/data/route.ts` — чекпоинт координатора.
+Назначение: маршруты HTTP и действия, которые понимает сервер. Версия 2 · 2026-12-01 ·
+статус: черновик, сверен с кодом 01.12.2026 (разделы 1–3).
+Источники: `legacy/src/app/api/**`, `legacy/src/lib/finance/auth.ts`,
+`legacy/src/lib/finance/backups/**`, `legacy/src/lib/finance/api.ts`.
+Статус сверки: все маршруты и все 57 действий `POST /api/data` сверены построчно с
+`legacy/src/app/api/data/route.ts`, маршрутами `auth/*`, `currency`, `ai-chat`, `ai-tools`,
+`backups/[backupId]/download` и `legacy/src/lib/finance/backups/actions.ts` 01.12.2026.
 
 ## 1. Общие правила
 
-- Тела — JSON. Ошибка — `{ "error": "<текст на русском>" }` с HTTP-статусом.
-- Без сессии — `401`. Не администратору на действие администратора — `403`. Чужой идентификатор — `404` или `400`.
-- Режим обслуживания (восстановление из копии): каждый `/api/**` отвечает `503` `{ error: "Идёт восстановление из резервной копии" }`,
-  кроме `getAuth` (отвечает и добавляет `maintenance: true`) и самого восстановления.
-- Сериализация дат — строки ISO.
+- Тела — JSON. Успешный ответ — `200`. Ошибка — `{ "error": "<текст на русском>" }` с HTTP-статусом.
+- Без сессии — `401` «Требуется вход» (`legacy/src/lib/finance/auth.ts`, `requireSession`).
+- Действие администратора под обычным пользователем — `403` «Нужны права администратора» (`requireAdmin`).
+- Чужой или несуществующий идентификатор объекта — `404` («Счёт не найден», «Бюджет не найден» и т. п.);
+  чужой счёт или категория в полях новой операции — `400` («Указанный счёт не найден»,
+  «Указанная категория не найдена»).
+- Неизвестное действие — `400` «Неизвестное действие: <action>» (`legacy/src/app/api/data/route.ts`).
+- Необработанное исключение — `500` с текстом исключения либо общим текстом маршрута
+  («Ошибка при загрузке данных», «Не удалось выполнить вход» и т. д.).
+- Режим обслуживания (идёт восстановление из копии): каждый маршрут `/api/**`, кроме `GET /api`
+  (заглушка без обращения к базе), отвечает `503` «Идёт восстановление из резервной копии»
+  (`legacy/src/lib/finance/backups/maintenance.ts`). В `POST /api/data` исключения — `getAuth`
+  (отвечает и добавляет `maintenance: true`) и `restoreBackup` (сам выполняет восстановление).
+- Клиент при `401` сбрасывает вход (событие `finflow-session-expired`), при `503` показывает
+  заглушку обслуживания (`finflow-maintenance`) — `legacy/src/lib/finance/api.ts`.
+- Сессия — cookie `finflow_session`: HttpOnly, SameSite=Lax, 30 дней, secure только по HTTPS;
+  в базе хранится только SHA-256 токена (`legacy/src/lib/finance/auth.ts`).
+- Сериализация дат — строки ISO (`transactionDateToISO`, `legacy/src/lib/finance/db-utils.ts`).
 
 ## 2. Отдельные маршруты
 
-| Метод и путь | Вход | Запрос | Ответ | Статусы |
+| Метод и путь | Доступ | Запрос | Ответ | Статусы |
 |---|---|---|---|---|
-| `GET /api` | анонимно | — | `{ message }` | 200 |
-| `POST /api/auth/login` | анонимно, лимит | `{ name, password }` | `{ user: { id, name, role, onboardingCompleted, createdAt } }` + cookie | 400, 401, 429, 503 |
-| `POST /api/auth/register` | анонимно, лимит | `{ name, password }` | `{ user }` + cookie; первый пользователь — администратор | 400, 409, 429, 503 |
-| `POST /api/auth/logout` | анонимно | — | `{ success: true }`, cookie сброшен | 503 |
-| `GET /api/auth/me` | сессия | — | `{ user }` | 401 |
-| `GET /api/data` | сессия | — | Данные пользователя: `{ accounts[], transactions[], categories[], budgets[], goals[], recurring[], auth }` | 401 |
-| `GET /api/currency` | анонимно | `history`, `currency`, `days`, `indicators`, `keyRateHistory`, `ruoniaHistory` | `{ baseCurrency, rates[], source, indicators, currencyHistory, … }`; при недоступности ЦБ — запасные курсы | 200, 503 |
-| `POST /api/ai-chat` | сессия | `{ messages[], tools?, systemOverride? }` | Ответ провайдера в формате OpenAI | 400, 401, 503 |
-| `POST /api/ai-tools` | сессия | `{ tool, params }` | Результат инструмента | 401, 503 |
-| `GET /api/backups/{backupId}/download` | администратор | — | Файл копии как вложение | 401, 403, 404 |
+| `GET /api` | анонимно | — | `{ message: "Hello, world!" }` | 200 |
+| `POST /api/auth/login` | анонимно; лимит 10 неудачных попыток за 15 мин | `{ name, password }` | `{ user: { id, name, role, onboardingCompleted, createdAt } }` + cookie | 400, 401, 429, 500; 503 в обслуживании |
+| `POST /api/auth/register` | анонимно; лимит 20 запросов в час | `{ name, password }` | тот же `{ user }` + cookie; первый пользователь — `admin` | 400, 409, 429, 500; 503 |
+| `POST /api/auth/logout` | анонимно | — | `{ success: true }`, cookie сбрасывается | 500; 503 |
+| `GET /api/auth/me` | сессия | — | `{ user }` | 401; 500; 503 |
+| `GET /api/data` | сессия | — | `{ accounts[], transactions[], categories[], budgets[], goals[], recurring[], auth }` | 401, 500; 503 |
+| `GET /api/currency` | анонимно | query-параметры, см. ниже | курсы и показатели ЦБ | 200; 503 |
+| `POST /api/ai-chat` | сессия | `{ messages, tools?, systemOverride? }` | ответ провайдера в формате OpenAI | 400, 401, 500; 503 |
+| `POST /api/ai-tools` | сессия | `{ tool, params? }` | `{ tool, result }` | 400, 401, 500; 503 |
+| `GET /api/backups/{backupId}/download` | сессия + администратор | — | файл копии как вложение | 401, 403, 404, 500; 503 |
 
-Инструменты `/api/ai-tools`: `get_accounts`, `get_transactions`, `get_budgets`, `get_goals`, `get_summary`,
-`get_category_breakdown`, `create_chart_data`, `create_report`. Сервер читает данные пользователя из базы сам.
+Детали:
+
+- `POST /api/auth/login` (`legacy/src/app/api/auth/login/route.ts`): 400 «Укажите имя и пароль»;
+  401 «Неверное имя или пароль» — один текст и для неверного имени, и для неверного пароля;
+  429 «Слишком много попыток. Попробуйте позже» (счётчик сбрасывается успешным входом);
+  500 «Не удалось выполнить вход». Хэш прежнего формата `legacy$` перехэшируется при первом
+  успешном входе.
+- `POST /api/auth/register` (`legacy/src/app/api/auth/register/route.ts`): 400 «Неверные данные
+  запроса» либо текст проверки имени или пароля; 409 «Это имя уже занято»; 429 «Слишком много
+  попыток. Попробуйте позже» (лимитируются все запросы, не только неудачные); 500 «Не удалось
+  создать учётную запись». В той же транзакции создаются категории по умолчанию
+  (`legacy/src/lib/finance/db-seed.ts`, `seedDefaultCategories`).
+- `POST /api/auth/logout`: удаляет сессию, сбрасывает cookie (`maxAge: 0`);
+  500 «Не удалось выйти из системы».
+- `GET /api/auth/me`: 401 «Требуется вход»; 500 «Ошибка при получении данных пользователя».
+- `GET /api/data`: перед отдачей досоздаются категории по умолчанию и журнал пользователя;
+  `auth` = `{ isFirstLaunch: false, onboardingCompleted, aiEnabled, transactionPeriod,
+  aiProviders, activeAiProvider, userName, user }`; 500 «Ошибка при загрузке данных»
+  (`legacy/src/app/api/data/route.ts`, `GET`-обработчик).
+- `GET /api/currency` (`legacy/src/app/api/currency/route.ts`): параметры — `history=true`,
+  `currency` (по умолчанию `USD`), `days` (по умолчанию 30), `indicators=false` (выключает
+  показатели, по умолчанию включены), `keyRateHistory=true`, `ruoniaHistory=true`. Ответ:
+  `{ baseCurrency: "RUB", rates: [{ code, name, symbol, rate, previousRate, direction, updatedAt }],
+  source: "cbr" | "fallback", indicators?, currencyHistory?, historyCurrency?, keyRateHistory?,
+  ruoniaHistory? }`. Курсы USD, EUR, CNY — из SOAP-сервиса ЦБ; при недоступности — запасные
+  курсы и `source: "fallback"`.
+- `POST /api/ai-chat` (`legacy/src/app/api/ai-chat/route.ts`): 400 «Поле messages обязательно
+  и должно быть массивом»; 401 «Требуется вход». Системный промпт подставляется на сервере;
+  `systemOverride` заменяет его и убирает инструменты. Провайдер — из настроек пользователя
+  (OpenAI-совместимый), при его сбое — встроенный z.ai; 500 с текстом исключения.
+- `POST /api/ai-tools` (`legacy/src/app/api/ai-tools/route.ts`): 400 «Поле tool обязательно
+  и должно быть строкой», 400 «Неизвестный инструмент: <tool>. Доступные: …»; 401 «Требуется
+  вход». Данные пользователя сервер читает из базы сам; 500 с текстом исключения.
+- `GET /api/backups/{backupId}/download`
+  (`legacy/src/app/api/backups/[backupId]/download/route.ts`): 200, `Content-Type:
+  application/json`, `Content-Disposition: attachment`; 404, если копии нет;
+  500 «Не удалось отдать файл копии».
+
+Инструменты `/api/ai-tools`: `get_accounts`, `get_transactions`, `get_budgets`, `get_goals`,
+`get_summary`, `get_category_breakdown`, `create_chart_data`, `create_report`.
 
 ## 3. `POST /api/data`
 
-Тело: `{ "action": "<имя>", …поля }`. Действия до сессии: `getAuth`, `healthCheck`, `checkIntegrity`.
-Остальные требуют сессию. Неизвестное действие — `400` «Неизвестное действие».
+Тело: `{ "action": "<имя>", …поля }`. Всего 57 действий: `getAuth`, `healthCheck`,
+`checkIntegrity` — до сессии; остальные 54 — с сессией, из них 12 только администратору
+(`requireAdmin`). Неизвестное действие — `400` «Неизвестное действие: <action>».
 
 ### До сессии и профиль
 
-| Действие | Тело | Ответ | Заметки |
+| Действие | Тело | Ответ | Ошибки и заметки |
 |---|---|---|---|
-| `getAuth` | — | Без пользователей: `{ isFirstLaunch, maintenance }`; с сессией — профиль | |
-| `healthCheck` | — | `{ ok: true }` | |
-| `checkIntegrity` | — | `{ ok, ledger: { correctedBalances, unbalancedEntries } }` | Исправляет остатки из журнала |
-| `changePassword` | `{ currentPassword, newPassword }` | `{ success }` | 400 при неверном текущем |
-| `completeOnboarding` | — | `{ success }` | |
-| `setAiEnabled` | `{ enabled }` | | |
-| `setTransactionPeriod` | `{ period }` | | |
-| `setAiProviders` | `{ providers, activeProvider }` | | |
-| `setUserName` | `{ name }` | `{ user }` | 409 — имя занято |
+| `getAuth` | — | Без сессии: `{ isFirstLaunch, maintenance }` (`isFirstLaunch` = нет ни одного пользователя). С сессией: `{ isFirstLaunch: false, onboardingCompleted, aiEnabled, transactionPeriod, aiProviders, activeAiProvider, userName, user, maintenance }` | Работает в режиме обслуживания |
+| `healthCheck` | — | `{ ok: true }` | База недоступна — 500 `{ ok: false, error: "Ошибка подключения к базе данных" }` |
+| `checkIntegrity` | — | `{ ok: true, ledger: { correctedBalances, unbalancedEntries } }` | Без сессии проверяет всех пользователей, с сессией — только своего; исправляет остатки из журнала; 500 при недоступности базы |
+| `changePassword` | `{ currentPassword, newPassword }` | `{ success: true }` | 400 «Укажите текущий и новый пароль»; 400 — требования к паролю; 400 «Неверный текущий пароль» |
+| `completeOnboarding` | — | `{ success: true }` | |
+| `setAiEnabled` | `{ enabled }` | `{ success: true }` | |
+| `setTransactionPeriod` | `{ period }` | `{ success: true }` | |
+| `setAiProviders` | `{ providers, activeProvider }` | `{ success: true }` | |
+| `setUserName` | `{ name }` | `{ success: true }` | 400 — требования к имени; 409 «Это имя уже занято» |
 
 ### Категории, счета, операции
 
-| Действие | Тело | Заметки |
-|---|---|---|
-| `getCategories` | — | |
-| `addCategory` | `{ name, type, icon, color }` | |
-| `updateCategory` | `{ id, name?, color?, icon? }` | |
-| `deleteCategory` | `{ id }` | 400 для категорий по умолчанию |
-| `deleteCategoryWithAction` | `{ id, deleteMode: delete \| move, targetCategoryId? }` | |
-| `getAccounts` / `addAccount` / `updateAccount` / `deleteAccount` | `{ … }`, `{ id, … }` | `addAccount` — с `balance` (вводная запись); `updateAccount` — изменение остатка записью-корректировкой; `deleteAccount` — 404 |
-| `getTransactions` / `addTransaction` / `updateTransaction` / `deleteTransaction` | `{ type, amount, description, categoryId, accountId, toAccountId?, date }`, `{ id, … }` | 400, если счёт или категория чужие |
+| Действие | Тело | Ответ | Ошибки и заметки |
+|---|---|---|---|
+| `getCategories` | — | `{ categories[] }` | Сортировка по имени |
+| `addCategory` | `{ name, type, icon, color }` | `{ category }` | Идентификатор `cat-<userId>-<8 hex>` |
+| `updateCategory` | `{ id, name?, color?, icon? }` | `{ category }` | `type` изменить нельзя; 404 «Категория не найдена» |
+| `deleteCategory` | `{ id }` | `{ success: true }` | 400 «Нельзя удалить стандартную категорию»; 404 «Категория не найдена»; счёт плана счетов удаляется, только если у него нет проводок; при операциях или регулярных платежах в категории — сбой внешнего ключа (500) |
+| `deleteCategoryWithAction` | `{ id, deleteMode: "delete" \| "move", targetCategoryId? }` | `{ success: true, transactionCount, budgetCount }` | 400 «Не указана целевая категория для переноса»; 404 «Категория не найдена»; 400 «Целевая категория не найдена» |
+| `getAccounts` | — | `{ accounts[] }` | |
+| `addAccount` | `{ name, type, balance, currency, color, excludeFromBalance?, creditLimit?, interestRate?, gracePeriodDays?, paymentDueDay?, minimumPayment? }` | `{ account }` | При `balance ≠ 0` — запись `opening` |
+| `updateAccount` | `{ id, name?, type?, balance?, currency?, color?, excludeFromBalance?, creditLimit?, interestRate?, gracePeriodDays?, paymentDueDay?, minimumPayment? }` | `{ account }` | 404 «Счёт не найден»; `balance` — запись `adjustment` на разницу |
+| `deleteAccount` | `{ id }` | `{ success: true }` | 404 «Счёт не найден»; счёт плана счетов архивируется |
+| `getTransactions` | — | `{ transactions[] }` | Сортировка по дате по убыванию |
+| `addTransaction` | `{ type, amount, description, categoryId, accountId, toAccountId?, date }` | `{ transaction }` | 400 «Указанный счёт не найден» / «Указанный счёт получателя не найден» / «Указанная категория не найдена» |
+| `updateTransaction` | `{ id, type?, amount?, description?, categoryId?, accountId?, toAccountId?, date? }` | `{ transaction }` | 404 «Транзакция не найдена»; те же 400; изменение денежных полей — сторно и новая запись |
+| `deleteTransaction` | `{ id }` | `{ success: true }` | 404 «Транзакция не найдена»; запись-сторно |
 
 ### Бюджеты, цели, регулярные
 
-| Действие | Тело |
-|---|---|
-| `getBudgets` / `addBudget` / `updateBudget` / `deleteBudget` | `{ categoryId, amount, month }`, `{ id, … }` |
-| `getGoals` / `addGoal` / `updateGoal` / `deleteGoal` / `addToGoal` | `{ name, targetAmount, currentAmount, deadline?, color }`, `{ id, amount }` |
-| `getRecurring` / `addRecurring` / `updateRecurring` / `deleteRecurring` / `toggleRecurring` / `generateRecurring` | `{ … }`, `{ id }` |
+| Действие | Тело | Ответ | Ошибки и заметки |
+|---|---|---|---|
+| `getBudgets` | — | `{ budgets[] }` | |
+| `addBudget` | `{ categoryId, amount, month }` | `{ budget }` | 400 «Указанная категория не найдена» |
+| `updateBudget` | `{ id, categoryId?, amount?, month? }` | `{ budget }` | 404 «Бюджет не найден»; 400 «Указанная категория не найдена» |
+| `deleteBudget` | `{ id }` | `{ success: true }` | 404 «Бюджет не найден» |
+| `getGoals` | — | `{ goals[] }` | |
+| `addGoal` | `{ name, targetAmount, currentAmount, deadline?, color }` | `{ goal }` | `color` по умолчанию `#3b82f6`, `currentAmount` — 0 |
+| `updateGoal` | `{ id, name?, targetAmount?, currentAmount?, deadline?, color? }` | `{ goal }` | 404 «Цель не найдена» |
+| `deleteGoal` | `{ id }` | `{ success: true }` | 404 «Цель не найдена» |
+| `addToGoal` | `{ id, amount }` | `{ goal }` | 404 «Цель не найдена»; `currentAmount = min(targetAmount, currentAmount + amount)` |
+| `getRecurring` | — | `{ recurring[] }` | |
+| `addRecurring` | `{ type, amount, description, categoryId, accountId, frequency, dayOfWeek?, dayOfMonth?, startDate, endDate?, isActive }` | `{ recurring }` | 400 «Указанная категория не найдена» / «Указанный счёт не найден»; `isActive` по умолчанию `true` |
+| `updateRecurring` | `{ id, type?, amount?, description?, categoryId?, accountId?, frequency?, dayOfWeek?, dayOfMonth?, startDate?, endDate?, isActive? }` | `{ recurring }` | 404 «Повторяющаяся транзакция не найдена»; 400 на чужие счёт и категорию |
+| `deleteRecurring` | `{ id }` | `{ success: true }` | 404 «Повторяющаяся транзакция не найдена» |
+| `toggleRecurring` | `{ id }` | `{ recurring }` | Переключает `isActive`; 404 «Повторяющаяся транзакция не найдена» |
+| `generateRecurring` | — | `{ createdCount }` | Правила генерации — `docs/03-domain-rules.md` |
 
 ### Данные и настройки
 
-| Действие | Тело | Заметки |
-|---|---|---|
-| `getAllData` | — | Все данные пользователя |
-| `importData` | `{ accounts?, transactions?, categories?, budgets?, goals?, recurringTransactions? }` | Чужие идентификаторы пропускаются; затем пересборка журнала |
-| `resetData` / `clearAllData` / `initializeDemo` | — | Данные вошедшего пользователя |
-| `getSettings` / `getAllSettings` / `setSetting` | `{ key, value }` | |
+| Действие | Тело | Ответ | Заметки |
+|---|---|---|---|
+| `getAllData` | — | `{ accounts, transactions, categories, budgets, goals, recurring }` | Те же формы, что `GET /api/data`, без `auth` |
+| `importData` | `{ accounts?, transactions?, categories?, budgets?, goals?, recurringTransactions? }` | `{ success: true, skipped }` | Своё — обновить, свободный идентификатор — создать, чужой — пропустить; затем пересборка журнала |
+| `resetData` | — | `{ success: true, …данные }` | Данные пользователя заменяются демо-набором |
+| `clearAllData` | — | `{ success: true, …данные }` | Удаляет всё, кроме категорий по умолчанию |
+| `initializeDemo` | — | `{ success: true, …данные }` | Ничего не создаёт, если уже есть счёт или операция |
+| `getSettings`, `getAllSettings` | — | `{ settings }` | Один обработчик; `settings` — объект «ключ → значение» |
+| `setSetting` | `{ key, value }` | `{ success: true }` | 400 «Нужны ключ и значение» |
 
-### Только администратору
+### Только администратору (12 действий)
 
-| Действие | Тело | Ответ |
-|---|---|---|
-| `getBackupSettings` | — | `{ settings }` |
-| `setBackupSettings` | `{ settings }` | `{ settings }` |
-| `testFtpConnection` | — | `{ ok: true }` или 400 |
-| `listBackups` | — | `{ backups[], nextRunAt, dataDir }` |
-| `createBackupNow` | — | `{ backup }` |
-| `retryBackupUpload` | `{ backupId }` | `{ backup }` |
-| `deleteBackup` | `{ backupId }` | `{ success }` — только локальный файл |
-| `restoreBackup` | `{ backupId, password }` | `{ success, restored }`; 401 при неверном пароле |
-| `listUsers` | — | `{ users: [{ id, name, role, createdAt }] }` |
-| `setUserRole` | `{ userId, role }` | 400 — себя или последнего администратора |
-| `setUserPassword` | `{ userId, newPassword }` | |
-| `deleteUser` | `{ userId }` | Удаляет пользователя с данными |
+| Действие | Тело | Ответ | Ошибки и заметки |
+|---|---|---|---|
+| `getBackupSettings` | — | `{ settings }` | Пароль FTP отдаётся признаком «задан» |
+| `setBackupSettings` | `{ settings }` | `{ settings }` | 400 при ошибке проверки настроек |
+| `testFtpConnection` | — | `{ ok: true }` | 400 «Ошибка FTP: …» |
+| `listBackups` | — | `{ backups, nextRunAt, dataDir }` | |
+| `createBackupNow` | — | `{ backup }` | |
+| `retryBackupUpload` | `{ backupId }` | `{ backup }` | 400 «Укажите идентификатор копии» / «Отправка на FTP выключена в настройках» / «Файл копии отсутствует локально»; 404, если копии нет |
+| `deleteBackup` | `{ backupId }` | `{ success: true }` | Удаляет только локальный файл; 400, 404 |
+| `restoreBackup` | `{ backupId, password }` | `{ success, restored }` | 400 «Укажите идентификатор копии» / «Укажите пароль администратора» / ошибка проверки файла; 401 «Неверный пароль администратора»; 404, если копии нет; 500 при сбое. Работает в режиме обслуживания |
+| `listUsers` | — | `{ users: [{ id, name, role, createdAt }] }` | Без хэшей паролей |
+| `setUserRole` | `{ userId, role }` | `{ success: true }` | 400 «Роль может быть только admin или user» / «Укажите пользователя» / «Нельзя изменить собственную роль» / «Нельзя лишить роли последнего администратора»; 404 «Пользователь не найден» |
+| `setUserPassword` | `{ userId, newPassword }` | `{ success: true }` | 400 — требования к паролю или «Укажите пользователя»; 404 «Пользователь не найден» |
+| `deleteUser` | `{ userId }` | `{ success: true }` | 400 «Укажите пользователя» / «Нельзя удалить собственную учётную запись» / «Нельзя удалить последнего администратора»; 404 «Пользователь не найден»; удаляет пользователя со всеми данными и сессиями |
 
 Формы ответов копий — `docs/10-backups.md`.
 
@@ -113,5 +189,4 @@
 
 ## 6. Открытые вопросы
 
-- Точное количество действий в `route.ts` и постолбцовая сверка таблиц (после сброса лимита агентов).
 - Разделение `/api/data` на маршруты по доменам — отложено; контракт сохраняется.
