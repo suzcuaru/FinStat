@@ -41,6 +41,7 @@ Tauri toolchain MSVC выбирается командой `rustup default stabl
 | Интерфейс: разработка | `bun run dev` | `bun run dev` |
 | Интерфейс: проверки | `bun run lint`, `bun run typecheck`, `bun run test` | те же |
 | Интерфейс: сборка | `bun run build` | `bun run build` |
+| Сторонние лицензии | `bun scripts/third-party.ts` — записывает `docs/THIRD-PARTY.md`; `--check` — сверяет с зависимостями | те же |
 
 В Git Bash bat-файлы вызываются так: `cmd //c "scripts\\backup.bat"`.
 
