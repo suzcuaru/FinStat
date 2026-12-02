@@ -6,9 +6,11 @@ dist/
 out/
 *.tsbuildinfo
 
-# Резервные копии и данные
-backups/
-data/
+# Резервные копии и данные — только в корне репозитория: в исходниках есть каталоги
+# с теми же именами (legacy/src/lib/finance/backups/, legacy/src/app/api/data/,
+# crates/finflow-app/src/backups/), и правило без ведущего слэша их скрывало.
+/backups/
+/data/
 *.db
 *.db-wal
 *.db-shm
@@ -20,8 +22,8 @@ data/
 !.env.example
 !.env.*.example
 
-# Скачанные модели AI
-models/
+# Скачанные модели AI (каталог в корне репозитория)
+/models/
 
 # ОС и редакторы
 .DS_Store

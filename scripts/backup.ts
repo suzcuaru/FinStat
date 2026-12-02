@@ -20,7 +20,9 @@ const OUT = join(ROOT, 'backups');
 const KEEP_DAYS = Number(process.env.BACKUP_KEEP_DAYS ?? '7');
 const ZIP_LIMIT_BYTES = 512 * 1024 * 1024;
 
-const EXCLUDED_DIRS = new Set(['.git', 'node_modules', 'target', 'dist', '.next', 'out', 'backups']);
+// На любом уровне — сборка и зависимости; `backups` исключается только в корне (см. walk):
+// в исходниках есть каталоги с тем же именем, и они должны попадать в архив.
+const EXCLUDED_DIRS = new Set(['.git', 'node_modules', 'target', 'dist', '.next', 'out']);
 const isEnvSecret = (name: string) =>
   (name === '.env' || name.startsWith('.env.')) && !name.endsWith('.example');
 const EXCLUDED_FILES = (name: string) =>
@@ -40,7 +42,7 @@ function walk(dir: string, base = dir): string[] {
     const full = join(dir, entry.name);
     if (entry.isSymbolicLink()) continue;
     if (entry.isDirectory()) {
-      if (EXCLUDED_DIRS.has(entry.name)) continue;
+      if (EXCLUDED_DIRS.has(entry.name) || full === OUT) continue;
       files.push(...walk(full, base));
     } else if (entry.isFile() && !EXCLUDED_FILES(entry.name)) {
       files.push(full);
