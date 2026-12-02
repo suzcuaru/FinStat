@@ -25,7 +25,9 @@ fn hex(bytes: &[u8]) -> String {
 }
 
 fn is_hex(value: &str) -> bool {
-    !value.is_empty() && value.len() % 2 == 0 && value.bytes().all(|b| b.is_ascii_hexdigit())
+    !value.is_empty()
+        && value.len().is_multiple_of(2)
+        && value.bytes().all(|b| b.is_ascii_hexdigit())
 }
 
 /// Хеш пароля: `scrypt$N$r$p$<соль hex>$<хеш hex>`.
@@ -274,6 +276,9 @@ pub struct UserRow {
     pub active_ai_provider: String,
     #[sqlx(rename = "createdAtText")]
     pub created_at: String,
+    /// Идентификатор сессии в базе (отпечаток токена); заполняется при проверке сессии.
+    #[sqlx(skip)]
+    pub session_id: Option<String>,
 }
 
 const USER_COLUMNS: &str = "id, name, passwordHash, role, onboardingCompleted, aiEnabled, transactionPeriod, aiProviders, activeAiProvider, CAST(createdAt AS TEXT) AS createdAtText";
@@ -364,7 +369,11 @@ pub async fn session_user(
             .await;
         return Ok(None);
     }
-    find_user(pool, &user_id).await
+    let mut user = find_user(pool, &user_id).await?;
+    if let Some(user) = &mut user {
+        user.session_id = Some(id);
+    }
+    Ok(user)
 }
 
 /// Итог входа или регистрации.

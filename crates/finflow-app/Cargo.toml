@@ -20,3 +20,8 @@ rand = "0.9"
 uuid = { version = "1", features = ["v4"] }
 regex = "1"
 reqwest = { version = "0.12", default-features = false, features = ["rustls-tls"] }
+aes-gcm = "0.10"
+chrono-tz = "0.10"
+suppaftp = { version = "13.1.0", features = ["deprecated", "tokio-rustls-ring"] }
+rustls = { version = "0.23.47", default-features = false, features = ["ring", "std", "tls12", "logging"] }
+tokio-rustls = { version = "0.26.6", default-features = false, features = ["ring", "tls12", "logging"] }

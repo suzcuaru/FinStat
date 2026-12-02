@@ -26,13 +26,15 @@ curl http://127.0.0.1:8080/api/health
 - Ровно одна копия сервера: база SQLite лежит в томе `ReadWriteOnce`. Не увеличивайте `replicas`.
 - Обновление — с короткой паузой (стратегия `Recreate`): новая копия стартует после остановки старой.
 - Данные переживают перезапуск пода и обновление образа, пока том не удалён.
-- Копии базы (этап R4) лежат в том же томе, `/data/backups/app`.
+- Копии приложения лежат в том же томе, `/data/backups/app`; чтобы пережить отказ тома,
+  настройте отправку копий на FTP (`docs/10-backups.md`).
 
 ## Команды в контейнере
 
 ```sh
 kubectl -n finflow exec deploy/finflow -- finflow-server check
 kubectl -n finflow exec deploy/finflow -- finflow-server migrate
+kubectl -n finflow exec deploy/finflow -- finflow-server backup create
 ```
 
 Пароль администратора сбрасывается так (не попадает в историю команд):

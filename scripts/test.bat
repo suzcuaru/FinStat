@@ -18,6 +18,8 @@ echo === cargo clippy ===
 call cargo clippy --all-targets -- -D warnings || exit /b 1
 echo === cargo test ===
 call cargo test --all || exit /b 1
+rem Уборка за проверками: их временные каталоги и файлы старше 10 минут (каталоги свежих запусков не трогаются).
+powershell -NoProfile -Command "Get-ChildItem -LiteralPath $env:TEMP | Where-Object { $_.Name -match '^finflow-(server-(test|spa)|scheduler|backup-settings|secret|manifest|ftp|ledger-test|core-test)-' -and $_.LastWriteTime -lt (Get-Date).AddMinutes(-10) } | Remove-Item -Recurse -Force -ErrorAction SilentlyContinue"
 if exist web\package.json (
   pushd web
   echo === web: lint ===

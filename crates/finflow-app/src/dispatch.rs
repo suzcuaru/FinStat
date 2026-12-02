@@ -5,6 +5,7 @@ use serde_json::{json, Value};
 
 use crate::actions;
 use crate::auth::{RateLimiter, UserRow};
+use crate::backups::{self, BackupStore, MAINTENANCE_MESSAGE};
 use crate::ctx::Ctx;
 use crate::store::{ensure_ledger, seed_default_categories};
 use crate::AppError;
@@ -13,6 +14,8 @@ use crate::AppError;
 #[derive(Clone)]
 pub struct AppState {
     pub ctx: Ctx,
+    /// Резервные копии: каталог, режим обслуживания, настройки расписания.
+    pub backups: BackupStore,
     /// Вход: 10 неудач за 15 минут с адреса, затем 429.
     pub login_limiter: RateLimiter,
     /// Регистрация: 20 за час с адреса, затем 429.
@@ -22,27 +25,16 @@ pub struct AppState {
 }
 
 impl AppState {
-    pub fn new(ctx: Ctx, trust_proxy: bool) -> Self {
+    pub fn new(ctx: Ctx, trust_proxy: bool, backups: BackupStore) -> Self {
         Self {
             ctx,
+            backups,
             login_limiter: RateLimiter::new(10, 15 * 60 * 1000),
             register_limiter: RateLimiter::new(20, 60 * 60 * 1000),
             trust_proxy,
         }
     }
 }
-
-/// Действия, которые переносятся на этапе R4.
-const BACKUP_ACTIONS: &[&str] = &[
-    "getBackupSettings",
-    "setBackupSettings",
-    "testFtpConnection",
-    "listBackups",
-    "createBackupNow",
-    "retryBackupUpload",
-    "deleteBackup",
-    "restoreBackup",
-];
 
 /// Выполняет действие. `session` — пользователь сессии или `None`.
 pub async fn dispatch(
@@ -51,17 +43,22 @@ pub async fn dispatch(
     action: &str,
     data: Value,
 ) -> Result<Value, AppError> {
+    let maintenance = state.backups.is_maintenance();
     if action == "getAuth" {
         return Ok(match &session {
             Some(user) => {
                 let mut payload = user.auth_payload();
-                payload["maintenance"] = json!(false);
+                payload["maintenance"] = json!(maintenance);
                 payload
             }
             None => {
-                json!({ "isFirstLaunch": crate::auth::user_count(&state.ctx.pool).await? == 0, "maintenance": false })
+                json!({ "isFirstLaunch": crate::auth::user_count(&state.ctx.pool).await? == 0, "maintenance": maintenance })
             }
         });
+    }
+    // Режим обслуживания (идёт восстановление): всё, кроме самого восстановления, получает 503
+    if action != "restoreBackup" && maintenance {
+        return Err(AppError::new(503, MAINTENANCE_MESSAGE));
     }
     if action == "healthCheck" {
         let _: (i64,) = sqlx::query_as("SELECT count(*) FROM User")
@@ -220,12 +217,12 @@ pub async fn dispatch(
             }
         }
 
-        other if BACKUP_ACTIONS.contains(&other) => {
+        // ─── Резервные копии (только администратору) ───
+        other if backups::actions::is_backup_action(other) => {
             actor.require_admin()?;
-            return Err(AppError::new(
-                501,
-                "Резервные копии переносятся на этапе R4",
-            ));
+            let session_id = user.session_id.clone().unwrap_or_default();
+            backups::actions::handle(&state.backups, &ctx.pool, &user, &session_id, action, v)
+                .await?
         }
 
         other => {

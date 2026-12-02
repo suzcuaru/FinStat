@@ -1,7 +1,6 @@
 //! Сервер FinFlow: HTTP-адаптер сценариев и статика веб-интерфейса.
 //! Контракт — `docs/04-api-contract.md`: те же маршруты, тела и ответы, что в прежнем приложении.
 
-use std::future::pending;
 use std::net::SocketAddr;
 use std::path::PathBuf;
 
@@ -57,6 +56,7 @@ async fn main() {
         "healthcheck" => healthcheck(&cfg).await,
         "migrate" => migrate(&cfg).await,
         "check" => check(&cfg).await,
+        "backup" => backup_command(&cfg, std::env::args().skip(2).collect()).await,
         "admin" => admin_command(cfg, std::env::args().skip(2).collect()).await,
         other => Err(format!("Неизвестная команда: {other}").into()),
     };
@@ -163,6 +163,22 @@ async fn check(cfg: &Config) -> Result<(), Box<dyn std::error::Error>> {
     Ok(())
 }
 
+/// `backup create` — создать копию базы в `<DATA_DIR>/backups/app` тем же способом, что и сервер.
+/// Читает базу в одной транзакции, поэтому безопасно и при работающем сервере (например, из cron).
+async fn backup_command(cfg: &Config, args: Vec<String>) -> Result<(), Box<dyn std::error::Error>> {
+    if args.first().map(String::as_str) != Some("create") {
+        return Err("Использование: backup create — создать резервную копию базы".into());
+    }
+    migrate(cfg).await?;
+    let pool = finflow_core::connect(&database_path(cfg)?).await?;
+    let store =
+        finflow_app::backups::BackupStore::new(cfg.data_dir.clone(), env!("CARGO_PKG_VERSION"));
+    let entry = store.create(&pool, "manual").await?;
+    println!("Создана копия: {}", store.file_path_of(&entry).display());
+    println!("Размер: {} байт", entry.size_bytes);
+    Ok(())
+}
+
 /// Проверка изнутри контейнера (HEALTHCHECK): свой `GET /api/health` по адресу `127.0.0.1:PORT`.
 async fn healthcheck(cfg: &Config) -> Result<(), Box<dyn std::error::Error>> {
     use tokio::io::{AsyncReadExt, AsyncWriteExt};
@@ -201,7 +217,22 @@ async fn serve(cfg: Config) -> Result<(), Box<dyn std::error::Error>> {
         report.applied.len(),
         report.adopted.len()
     );
-    let app = App::new(Ctx::new(pool), cfg.trust_proxy);
+    // Резервные копии: `<DATA_DIR>/backups/app`; планировщик — внутри процесса сервера
+    let backups =
+        finflow_app::backups::BackupStore::new(cfg.data_dir.clone(), env!("CARGO_PKG_VERSION"));
+    if finflow_app::backups::scheduler::jobs_enabled() {
+        let log: finflow_app::backups::scheduler::TickLog =
+            std::sync::Arc::new(|line| eprintln!("backups: {line}"));
+        tokio::spawn(finflow_app::backups::scheduler::run(
+            backups.clone(),
+            pool.clone(),
+            log,
+        ));
+        eprintln!("Планировщик копий запущен: проверка расписания раз в минуту");
+    } else {
+        eprintln!("Планировщик копий отключён (FINFLOW_JOBS=0)");
+    }
+    let app = App::new(Ctx::new(pool), cfg.trust_proxy, backups);
     let router = router(app, cfg.web_dir);
 
     let addr: SocketAddr = format!("{}:{}", cfg.hostname, cfg.port).parse()?;
@@ -225,7 +256,10 @@ async fn shutdown_signal() {
         }
     };
     #[cfg(not(unix))]
-    let terminate = pending::<()>();
+    let terminate = {
+        use std::future::pending;
+        pending::<()>()
+    };
     tokio::select! {
         _ = ctrl_c => {},
         _ = terminate => {},
@@ -252,12 +286,74 @@ fn router(app: App, web_dir: PathBuf) -> Router {
         .route("/api/auth/me", get(me))
         .route("/api/data", get(get_data).post(post_data))
         .route("/api/currency", get(currency))
+        .route("/api/backups/{backup_id}/download", get(download_backup))
         .fallback_service(tower_http::services::ServeDir::new(web_dir).fallback(spa))
         .with_state(app)
 }
 
+/// Режим обслуживания (идёт восстановление из копии): 503 для всех маршрутов API, кроме
+/// `/api/health`, `getAuth` и самого восстановления.
+fn maintenance(app: &App) -> Option<Response> {
+    app.backups.is_maintenance().then(|| {
+        app_error(AppError::new(
+            503,
+            finflow_app::backups::MAINTENANCE_MESSAGE,
+        ))
+    })
+}
+
+/// `GET /api/backups/{backupId}/download` — скачать локальный файл копии (только администратор).
+async fn download_backup(
+    axum::extract::State(app): axum::extract::State<App>,
+    headers: header::HeaderMap,
+    axum::extract::Path(backup_id): axum::extract::Path<String>,
+) -> Response {
+    if let Some(response) = maintenance(&app) {
+        return response;
+    }
+    let user = match current_user(&app, &headers).await {
+        Ok(Some(user)) => user,
+        Ok(None) => return app_error(AppError::unauthorized()),
+        Err(error) => return app_error(error),
+    };
+    if let Err(error) = user.principal().require_admin() {
+        return app_error(error);
+    }
+    match app.backups.local_file(&backup_id).await {
+        Ok((entry, path)) => match tokio::fs::read(&path).await {
+            Ok(body) => (
+                [
+                    (
+                        header::CONTENT_TYPE,
+                        HeaderValue::from_static("application/json; charset=utf-8"),
+                    ),
+                    (
+                        header::CONTENT_DISPOSITION,
+                        HeaderValue::from_str(&format!(
+                            "attachment; filename=\"{}\"",
+                            entry.file_name
+                        ))
+                        .unwrap_or_else(|_| HeaderValue::from_static("attachment")),
+                    ),
+                    (header::CACHE_CONTROL, HeaderValue::from_static("no-store")),
+                ],
+                body,
+            )
+                .into_response(),
+            Err(_) => app_error(AppError::internal("Не удалось отдать файл копии")),
+        },
+        Err(error) => app_error(error),
+    }
+}
+
 /// `GET /api/currency` — курсы валют и индикаторы ЦБ (обращение к ЦБ идёт с сервера).
-async fn currency(axum::extract::RawQuery(query): axum::extract::RawQuery) -> Response {
+async fn currency(
+    axum::extract::State(app): axum::extract::State<App>,
+    axum::extract::RawQuery(query): axum::extract::RawQuery,
+) -> Response {
+    if let Some(response) = maintenance(&app) {
+        return response;
+    }
     let pairs: Vec<(String, String)> = query
         .unwrap_or_default()
         .split('&')
@@ -367,6 +463,9 @@ async fn login(
     headers: header::HeaderMap,
     body: axum::body::Bytes,
 ) -> Response {
+    if let Some(response) = maintenance(&app) {
+        return response;
+    }
     let key = client_key_of(&app, &headers);
     if app
         .login_limiter
@@ -402,6 +501,9 @@ async fn register(
     headers: header::HeaderMap,
     body: axum::body::Bytes,
 ) -> Response {
+    if let Some(response) = maintenance(&app) {
+        return response;
+    }
     let key = client_key_of(&app, &headers);
     if app
         .register_limiter
@@ -431,6 +533,9 @@ async fn logout(
     headers: header::HeaderMap,
     axum::extract::State(app): axum::extract::State<App>,
 ) -> Response {
+    if let Some(response) = maintenance(&app) {
+        return response;
+    }
     if let Some(token) = session_token(&headers) {
         let _ = finflow_app::auth::delete_session(&app.ctx.pool, &token).await;
     }
@@ -446,6 +551,9 @@ async fn me(
     headers: header::HeaderMap,
     axum::extract::State(app): axum::extract::State<App>,
 ) -> Response {
+    if let Some(response) = maintenance(&app) {
+        return response;
+    }
     match current_user(&app, &headers).await {
         Ok(Some(user)) => Json(json!({ "user": user.session_user() })).into_response(),
         Ok(None) => app_error(AppError::unauthorized()),
@@ -458,6 +566,9 @@ async fn get_data(
     headers: header::HeaderMap,
     axum::extract::State(app): axum::extract::State<App>,
 ) -> Response {
+    if let Some(response) = maintenance(&app) {
+        return response;
+    }
     match get_data_inner(&app, &headers).await {
         Ok(value) => Json(value).into_response(),
         Err(error) => app_error(error),
@@ -493,6 +604,12 @@ async fn post_data(
         .and_then(Value::as_str)
         .unwrap_or_default()
         .to_owned();
+    // Режим обслуживания: всё, кроме getAuth и самого восстановления, получает 503
+    if action != "getAuth" && action != "restoreBackup" {
+        if let Some(response) = maintenance(&app) {
+            return response;
+        }
+    }
     let session = match current_user(&app, &headers).await {
         Ok(session) => session,
         Err(error) => return app_error(error),
@@ -514,21 +631,28 @@ mod tests {
     use axum::http::Request;
     use tower::ServiceExt;
 
-    /// Сервер на пустой временной базе.
-    async fn app() -> App {
-        let dir = std::env::temp_dir().join(format!(
-            "finflow-server-test-{}-{}",
-            std::process::id(),
-            std::time::SystemTime::now()
-                .duration_since(std::time::UNIX_EPOCH)
-                .unwrap()
-                .as_nanos()
-        ));
+    /// Свежий каталог во временном: номер процесса, счётчик и время — часы Windows обновляются
+    /// реже наносекунд, поэтому одних наносекунд параллельным тестам не хватает.
+    fn temp_dir(tag: &str) -> PathBuf {
+        static SEQUENCE: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+        let sequence = SEQUENCE.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+        std::env::temp_dir().join(format!("finflow-{tag}-{}-{sequence}", std::process::id()))
+    }
+
+    /// Сервер на пустой временной базе; во втором значении — каталог данных (там же копии).
+    async fn app_with_dir() -> (App, PathBuf) {
+        let dir = temp_dir("server-test");
         std::fs::create_dir_all(&dir).unwrap();
         let (pool, _) = finflow_core::open_and_migrate(&dir.join("t.db"))
             .await
             .unwrap();
-        App::new(Ctx::new(pool), false)
+        let backups = finflow_app::backups::BackupStore::new(&dir, "0.1.0-test");
+        (App::new(Ctx::new(pool), false, backups), dir)
+    }
+
+    /// Сервер на пустой временной базе.
+    async fn app() -> App {
+        app_with_dir().await.0
     }
 
     fn json_post(uri: &str, body: &str) -> Request<Body> {
@@ -1026,6 +1150,711 @@ mod tests {
             body_json(res).await["ledger"]["correctedBalances"],
             json!(0)
         );
+    }
+
+    // ─── Резервные копии ───
+
+    async fn post_json(router: &Router, cookie: &str, body: &str) -> (StatusCode, Value) {
+        let res = router
+            .clone()
+            .oneshot(post_with(cookie, body))
+            .await
+            .unwrap();
+        let status = res.status();
+        (status, body_json(res).await)
+    }
+
+    async fn get_status(router: &Router, cookie: &str, uri: &str) -> (StatusCode, Value) {
+        let res = router
+            .clone()
+            .oneshot(
+                Request::get(uri)
+                    .header(header::COOKIE, cookie)
+                    .body(Body::empty())
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+        let status = res.status();
+        (status, body_json(res).await)
+    }
+
+    /// Администратор со счётом (100) и одной операцией расхода (25,5): остаток 74,5.
+    async fn admin_with_data(app: &App) -> (Router, String, String, String) {
+        let (router, cookie) = registered(app, "admin").await;
+        let (status, body) = post_json(
+            &router,
+            &cookie,
+            r##"{"action":"addAccount","name":"Наличные","type":"cash","balance":100,"currency":"RUB","color":"#000000"}"##,
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK, "{body}");
+        let account = body["account"]["id"].as_str().unwrap().to_owned();
+        let data = get_with(&router, &cookie).await;
+        let category = data["categories"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|c| c["type"] == "expense")
+            .unwrap()["id"]
+            .as_str()
+            .unwrap()
+            .to_owned();
+        let body = format!(
+            r#"{{"action":"addTransaction","type":"expense","amount":25.5,"description":"Хлеб","categoryId":"{category}","accountId":"{account}","date":"2026-01-15"}}"#
+        );
+        let (status, body) = post_json(&router, &cookie, &body).await;
+        assert_eq!(status, StatusCode::OK, "{body}");
+        let transaction = body["transaction"]["id"].as_str().unwrap().to_owned();
+        (router, cookie, account, transaction)
+    }
+
+    #[tokio::test]
+    async fn backup_is_created_restored_and_downloadable() {
+        let (app, dir) = app_with_dir().await;
+        let (router, cookie, _account, transaction) = admin_with_data(&app).await;
+
+        // Список пуст; расписание включено; каталог данных показан
+        let (status, list) = post_json(&router, &cookie, r#"{"action":"listBackups"}"#).await;
+        assert_eq!(status, StatusCode::OK, "{list}");
+        assert_eq!(list["backups"].as_array().unwrap().len(), 0);
+        assert!(list["nextRunAt"].is_string());
+        assert_eq!(list["dataDir"], json!(app.backups.data_dir_label()));
+
+        // Создать копию немедленно
+        let (status, created) =
+            post_json(&router, &cookie, r#"{"action":"createBackupNow"}"#).await;
+        assert_eq!(status, StatusCode::OK, "{created}");
+        let backup = created["backup"].clone();
+        let id = backup["id"].as_str().unwrap().to_owned();
+        let file_name = backup["fileName"].as_str().unwrap().to_owned();
+        assert_eq!(backup["kind"], "manual");
+        assert_eq!(backup["local"], true);
+        assert_eq!(
+            backup["ftp"],
+            json!({ "status": "off", "error": null, "uploadedAt": null })
+        );
+        assert!(backup["sizeBytes"].as_i64().unwrap() > 0);
+        assert_eq!(id, file_name.trim_end_matches(".json"));
+        assert!(backup["createdAt"].as_str().unwrap().ends_with('Z'));
+
+        // Файл лежит в `<DATA_DIR>/backups/app`, цел и содержит те же данные
+        let path = dir.join("backups").join("app").join(&file_name);
+        let text = std::fs::read_to_string(&path).unwrap();
+        let file: Value = serde_json::from_str(&text).unwrap();
+        assert!(finflow_app::backups::check_backup_file(&file).is_ok());
+        assert_eq!(file["format"], "finflow-backup");
+        assert_eq!(file["kind"], "manual");
+        // Версию приложения хранилище получает от владельца (в проверках — метка теста)
+        assert_eq!(file["appVersion"], json!("0.1.0-test"));
+        assert_eq!(file["migrations"].as_array().unwrap().len(), 5);
+        assert_eq!(file["tables"]["User"].as_array().unwrap().len(), 1);
+        assert_eq!(file["tables"]["Account"].as_array().unwrap().len(), 1);
+        // Остаток выведен из журнала: 100 − 25,5; логические поля — как в прежних копиях
+        assert_eq!(file["tables"]["Account"][0]["balance"], json!(74.5));
+        assert_eq!(
+            file["tables"]["Account"][0]["excludeFromBalance"],
+            json!(false)
+        );
+        assert_eq!(
+            file["tables"]["Transaction"][0]["date"],
+            json!("2026-01-15T00:00:00.000Z")
+        );
+        assert_eq!(
+            file["tables"]["User"][0]["onboardingCompleted"],
+            json!(false)
+        );
+        // Сессии и журналы миграций не копируются
+        assert!(file["tables"].get("Session").is_none());
+        assert!(text.contains(&finflow_app::backups::compute_checksum(&file["tables"])));
+
+        // Скачать может администратор — те же байты, что в файле
+        let res = router
+            .clone()
+            .oneshot(
+                Request::get(format!("/api/backups/{id}/download"))
+                    .header(header::COOKIE, &cookie)
+                    .body(Body::empty())
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+        assert_eq!(res.status(), StatusCode::OK);
+        assert_eq!(
+            res.headers()
+                .get(header::CONTENT_DISPOSITION)
+                .unwrap()
+                .to_str()
+                .unwrap(),
+            format!("attachment; filename=\"{file_name}\"")
+        );
+        assert_eq!(
+            res.headers().get(header::CACHE_CONTROL).unwrap(),
+            "no-store"
+        );
+        let bytes = axum::body::to_bytes(res.into_body(), usize::MAX)
+            .await
+            .unwrap();
+        assert_eq!(bytes.to_vec(), text.into_bytes());
+
+        // После копии данные изменились: второй счёт, операция удалена
+        let (status, body) = post_json(
+            &router,
+            &cookie,
+            r##"{"action":"addAccount","name":"Вторая","type":"cash","balance":500,"currency":"RUB","color":"#000000"}"##,
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK, "{body}");
+        let (status, body) = post_json(
+            &router,
+            &cookie,
+            &format!(r#"{{"action":"deleteTransaction","id":"{transaction}"}}"#),
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK, "{body}");
+        let data = get_with(&router, &cookie).await;
+        assert_eq!(data["accounts"].as_array().unwrap().len(), 2);
+        assert_eq!(data["transactions"].as_array().unwrap().len(), 0);
+
+        // Неверный пароль — 401; сессия при этом действительна, данные не тронуты
+        let (status, body) = post_json(
+            &router,
+            &cookie,
+            &format!(r#"{{"action":"restoreBackup","backupId":"{id}","password":"неверно"}}"#),
+        )
+        .await;
+        assert_eq!(status, StatusCode::UNAUTHORIZED, "{body}");
+        assert_eq!(body["error"], json!("Неверный пароль администратора"));
+        // Неполный запрос — 400 с указанием, чего не хватает
+        let (status, body) = post_json(
+            &router,
+            &cookie,
+            &format!(r#"{{"action":"restoreBackup","backupId":"{id}"}}"#),
+        )
+        .await;
+        assert_eq!(status, StatusCode::BAD_REQUEST);
+        assert_eq!(body["error"], json!("Укажите пароль администратора"));
+        let (status, body) = post_json(
+            &router,
+            &cookie,
+            r#"{"action":"restoreBackup","password":"password-admin"}"#,
+        )
+        .await;
+        assert_eq!(status, StatusCode::BAD_REQUEST);
+        assert_eq!(body["error"], json!("Укажите идентификатор копии"));
+        // Копии нет — 404
+        let (status, body) = post_json(
+            &router,
+            &cookie,
+            r#"{"action":"restoreBackup","backupId":"finflow-20000101-000000","password":"password-admin"}"#,
+        )
+        .await;
+        assert_eq!(status, StatusCode::NOT_FOUND, "{body}");
+        assert_eq!(body["error"], json!("Резервная копия не найдена"));
+        let data = get_with(&router, &cookie).await;
+        assert_eq!(data["accounts"].as_array().unwrap().len(), 2);
+
+        // Восстановление: данные вернулись, страховочная копия создана
+        let (status, body) = post_json(
+            &router,
+            &cookie,
+            &format!(
+                r#"{{"action":"restoreBackup","backupId":"{id}","password":"password-admin"}}"#
+            ),
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK, "{body}");
+        assert_eq!(body["success"], json!(true));
+        let restored = &body["restored"];
+        assert_eq!(restored["users"], json!(1));
+        assert_eq!(restored["accounts"], json!(1));
+        assert_eq!(restored["transactions"], json!(1));
+        assert_eq!(restored["createdAt"], file["createdAt"]);
+        let data = get_with(&router, &cookie).await;
+        assert_eq!(data["accounts"].as_array().unwrap().len(), 1);
+        assert_eq!(data["accounts"][0]["balance"], json!(74.5));
+        assert_eq!(data["transactions"].as_array().unwrap().len(), 1);
+        // Сессия администратора сохранилась, вход по-прежнему работает, обслуживание снято
+        let (status, me) = get_status(&router, &cookie, "/api/auth/me").await;
+        assert_eq!(status, StatusCode::OK, "{me}");
+        assert_eq!(me["user"]["name"], json!("admin"));
+        let (status, auth) = post_json(&router, &cookie, r#"{"action":"getAuth"}"#).await;
+        assert_eq!(status, StatusCode::OK);
+        assert_eq!(auth["maintenance"], json!(false));
+        let (_, list) = post_json(&router, &cookie, r#"{"action":"listBackups"}"#).await;
+        let backups = list["backups"].as_array().unwrap();
+        assert_eq!(backups.len(), 2);
+        assert_eq!(backups[0]["kind"], "safety");
+        assert_eq!(backups[1]["id"], id.as_str());
+        // checkIntegrity после восстановления — расхождений нет
+        let (status, body) = post_json(&router, &cookie, r#"{"action":"checkIntegrity"}"#).await;
+        assert_eq!(status, StatusCode::OK, "{body}");
+        assert_eq!(body["ledger"]["unbalancedEntries"], json!(0));
+        assert_eq!(body["ledger"]["correctedBalances"], json!(0));
+    }
+
+    #[tokio::test]
+    async fn restore_rejects_bad_copies_and_keeps_the_database() {
+        let (app, dir) = app_with_dir().await;
+        let (router, cookie, account, _transaction) = admin_with_data(&app).await;
+        let (_, created) = post_json(&router, &cookie, r#"{"action":"createBackupNow"}"#).await;
+        let good = created["backup"]["id"].as_str().unwrap().to_owned();
+        let path = dir
+            .join("backups")
+            .join("app")
+            .join(created["backup"]["fileName"].as_str().unwrap());
+        let file: Value = serde_json::from_str(&std::fs::read_to_string(&path).unwrap()).unwrap();
+        let password = "password-admin";
+
+        // Копия другой версии приложения: список миграций отличается (контрольная сумма верная)
+        let mut other_version = file.clone();
+        other_version["migrations"] = json!(["20260101000000_some_new_migration"]);
+        other_version["checksum"] = json!(finflow_app::backups::compute_checksum(
+            &other_version["tables"]
+        ));
+        let other = dir
+            .join("backups")
+            .join("app")
+            .join("finflow-20260101-000000.json");
+        std::fs::write(&other, serde_json::to_string(&other_version).unwrap()).unwrap();
+        let (status, body) = post_json(
+            &router,
+            &cookie,
+            &format!(r#"{{"action":"restoreBackup","backupId":"finflow-20260101-000000","password":"{password}"}}"#),
+        )
+        .await;
+        assert_eq!(status, StatusCode::BAD_REQUEST, "{body}");
+        assert_eq!(
+            body["error"],
+            json!(
+                "Копия сделана другой версией приложения: список миграций не совпадает с текущим"
+            )
+        );
+
+        // Повреждённый файл: данные изменились, а контрольная сумма старая
+        let mut damaged = file.clone();
+        damaged["tables"]["Account"][0]["name"] = json!("Изменено");
+        std::fs::write(&other, serde_json::to_string(&damaged).unwrap()).unwrap();
+        let (status, body) = post_json(
+            &router,
+            &cookie,
+            &format!(r#"{{"action":"restoreBackup","backupId":"finflow-20260101-000000","password":"{password}"}}"#),
+        )
+        .await;
+        assert_eq!(status, StatusCode::BAD_REQUEST, "{body}");
+        assert_eq!(
+            body["error"],
+            json!("Контрольная сумма не совпадает: файл повреждён или подменён")
+        );
+        // Не JSON
+        std::fs::write(&other, "{ это не json").unwrap();
+        let (status, body) = post_json(
+            &router,
+            &cookie,
+            &format!(r#"{{"action":"restoreBackup","backupId":"finflow-20260101-000000","password":"{password}"}}"#),
+        )
+        .await;
+        assert_eq!(status, StatusCode::BAD_REQUEST, "{body}");
+        assert_eq!(body["error"], json!("Файл копии повреждён: это не JSON"));
+
+        // Журнал копии не сходится — восстановление отменено, база прежняя
+        let (status, body) = post_json(
+            &router,
+            &cookie,
+            r##"{"action":"addAccount","name":"Ещё","type":"cash","balance":1,"currency":"RUB","color":"#000000"}"##,
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK, "{body}");
+        let mut unbalanced = file.clone();
+        unbalanced["tables"]["Posting"].as_array_mut().unwrap()[0]["amountMinor"] = json!(999999);
+        unbalanced["checksum"] = json!(finflow_app::backups::compute_checksum(
+            &unbalanced["tables"]
+        ));
+        std::fs::write(&other, serde_json::to_string(&unbalanced).unwrap()).unwrap();
+        let (status, body) = post_json(
+            &router,
+            &cookie,
+            &format!(r#"{{"action":"restoreBackup","backupId":"finflow-20260101-000000","password":"{password}"}}"#),
+        )
+        .await;
+        assert_eq!(status, StatusCode::INTERNAL_SERVER_ERROR, "{body}");
+        assert_eq!(
+            body["error"],
+            json!("В копии журнал проводок не сходится: восстановление отменено")
+        );
+        let data = get_with(&router, &cookie).await;
+        assert_eq!(data["accounts"].as_array().unwrap().len(), 2);
+        assert!(data["auth"]["user"]["id"].is_string());
+        assert!(!app.backups.is_maintenance());
+        let (status, me) = get_status(&router, &cookie, "/api/auth/me").await;
+        assert_eq!(status, StatusCode::OK, "{me}");
+
+        // Годная копия восстанавливается и после отказов
+        let (status, body) = post_json(
+            &router,
+            &cookie,
+            &format!(r#"{{"action":"restoreBackup","backupId":"{good}","password":"{password}"}}"#),
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK, "{body}");
+        let data = get_with(&router, &cookie).await;
+        assert_eq!(data["accounts"].as_array().unwrap().len(), 1);
+        assert_eq!(data["accounts"][0]["id"], account.as_str());
+    }
+
+    #[tokio::test]
+    async fn backups_are_admin_only() {
+        let (app, _dir) = app_with_dir().await;
+        let (router, admin) = registered(&app, "admin").await;
+        let (router2, second) = registered(&app, "second").await;
+        let (_, created) = post_json(&router, &admin, r#"{"action":"createBackupNow"}"#).await;
+        let id = created["backup"]["id"].as_str().unwrap().to_owned();
+
+        // Не администратору все действия копий недоступны
+        for body in [
+            r#"{"action":"getBackupSettings"}"#,
+            r#"{"action":"setBackupSettings","settings":{"scheduleTime":"01:00"}}"#,
+            r#"{"action":"testFtpConnection"}"#,
+            r#"{"action":"listBackups"}"#,
+            r#"{"action":"createBackupNow"}"#,
+            r#"{"action":"retryBackupUpload","backupId":"x"}"#,
+            r#"{"action":"deleteBackup","backupId":"x"}"#,
+            r#"{"action":"restoreBackup","backupId":"x","password":"password-second"}"#,
+        ] {
+            let (status, answer) = post_json(&router2, &second, body).await;
+            assert_eq!(status, StatusCode::FORBIDDEN, "{body}: {answer}");
+            assert_eq!(answer["error"], json!("Нужны права администратора"));
+        }
+        let (status, _) =
+            get_status(&router2, &second, &format!("/api/backups/{id}/download")).await;
+        assert_eq!(status, StatusCode::FORBIDDEN);
+
+        // Без сессии — вход
+        let (status, _) = get_status(&router, "", &format!("/api/backups/{id}/download")).await;
+        assert_eq!(status, StatusCode::UNAUTHORIZED);
+        let res = router
+            .clone()
+            .oneshot(json_post("/api/data", r#"{"action":"listBackups"}"#))
+            .await
+            .unwrap();
+        assert_eq!(res.status(), StatusCode::UNAUTHORIZED);
+
+        // Настройки второму не достались
+        let (_, settings) = post_json(&router, &admin, r#"{"action":"getBackupSettings"}"#).await;
+        assert_eq!(settings["settings"]["scheduleTime"], json!("00:00"));
+    }
+
+    #[tokio::test]
+    async fn backup_settings_are_stored_and_never_leak_the_password() {
+        let (app, _dir) = app_with_dir().await;
+        let (router, cookie) = registered(&app, "admin").await;
+
+        let (status, body) = post_json(&router, &cookie, r#"{"action":"getBackupSettings"}"#).await;
+        assert_eq!(status, StatusCode::OK, "{body}");
+        let settings = &body["settings"];
+        assert_eq!(settings["scheduleEnabled"], json!(true));
+        assert_eq!(settings["scheduleTime"], json!("00:00"));
+        assert_eq!(settings["localEnabled"], json!(true));
+        assert_eq!(settings["localKeepDays"], json!(7));
+        assert_eq!(settings["ftpEnabled"], json!(false));
+        assert_eq!(
+            settings["ftp"],
+            json!({
+                "host": "", "port": 21, "user": "", "passwordSet": false, "secure": "none", "remotePath": "/finflow-backups"
+            })
+        );
+
+        // Порт, на котором никто не слушает: проверка соединения вернёт причину
+        let closed = tokio::net::TcpListener::bind("127.0.0.1:0")
+            .await
+            .unwrap()
+            .local_addr()
+            .unwrap();
+        let patch = format!(
+            r#"{{"action":"setBackupSettings","settings":{{"scheduleTime":"03:15","timeZone":"Asia/Tokyo","localKeepDays":30,"ftp":{{"host":"127.0.0.1","port":{},"user":"u","password":"секрет-ftp","secure":"explicit","remotePath":"/copies"}}}}}}"#,
+            closed.port()
+        );
+        let (status, body) = post_json(&router, &cookie, &patch).await;
+        assert_eq!(status, StatusCode::OK, "{body}");
+        let settings = &body["settings"];
+        assert_eq!(settings["scheduleTime"], json!("03:15"));
+        assert_eq!(settings["timeZone"], json!("Asia/Tokyo"));
+        assert_eq!(settings["localKeepDays"], json!(30));
+        assert_eq!(settings["ftp"]["host"], json!("127.0.0.1"));
+        assert_eq!(settings["ftp"]["secure"], json!("explicit"));
+        assert_eq!(settings["ftp"]["remotePath"], json!("/copies"));
+        assert_eq!(settings["ftp"]["passwordSet"], json!(true));
+        assert!(!body.to_string().contains("секрет-ftp"), "{body}");
+
+        // Настройки сохранены и читаются снова — по тем же ключам, что у прежнего приложения
+        let (_, body) = post_json(&router, &cookie, r#"{"action":"getBackupSettings"}"#).await;
+        assert_eq!(body["settings"], *settings);
+        let (rows,): (i64,) = sqlx::query_as("SELECT count(*) FROM Setting WHERE userId IS NULL AND key = 'backup:ftpPassword' AND value LIKE 'v1:%'")
+            .fetch_one(&app.ctx.pool)
+            .await
+            .unwrap();
+        assert_eq!(rows, 1);
+        // Следующее плановое время — по новому расписанию
+        let (_, list) = post_json(&router, &cookie, r#"{"action":"listBackups"}"#).await;
+        let next =
+            chrono::DateTime::parse_from_rfc3339(list["nextRunAt"].as_str().unwrap()).unwrap();
+        assert_eq!(
+            next.with_timezone(&chrono_tz::Asia::Tokyo)
+                .format("%H:%M")
+                .to_string(),
+            "03:15"
+        );
+
+        // Проверка соединения использует сохранённые параметры
+        let (status, body) = post_json(&router, &cookie, r#"{"action":"testFtpConnection"}"#).await;
+        assert_eq!(status, StatusCode::BAD_REQUEST, "{body}");
+        assert_eq!(
+            body["error"],
+            json!("Ошибка FTP: FTP-сервер отклонил подключение")
+        );
+
+        // Ошибки проверки — 400 с текстом причины
+        for (patch, expected) in [
+            (
+                r#"{"scheduleTime":"25:00"}"#,
+                "Время расписания должно быть в формате ЧЧ:мм",
+            ),
+            (
+                r#"{"scheduleTime":"3:15"}"#,
+                "Время расписания должно быть в формате ЧЧ:мм",
+            ),
+            (
+                r#"{"timeZone":"Nowhere/Nothing"}"#,
+                "Часовой пояс должен быть корректным именем IANA",
+            ),
+            (
+                r#"{"localKeepDays":-1}"#,
+                "Срок хранения локальных копий — целое число дней от 0 до 3650",
+            ),
+            (
+                r#"{"ftp":{"port":70000}}"#,
+                "Порт FTP должен быть целым числом от 1 до 65535",
+            ),
+            (
+                r#"{"ftp":{"secure":"maybe"}}"#,
+                "Режим шифрования FTP может быть none, explicit или implicit",
+            ),
+            (
+                r#"{"ftpEnabled":"yes"}"#,
+                "Включённость FTP должна быть булевым значением",
+            ),
+        ] {
+            let (status, body) = post_json(
+                &router,
+                &cookie,
+                &format!(r#"{{"action":"setBackupSettings","settings":{patch}}}"#),
+            )
+            .await;
+            assert_eq!(status, StatusCode::BAD_REQUEST, "{patch}");
+            assert_eq!(body["error"], json!(expected), "{patch}");
+        }
+        let (status, body) = post_json(&router, &cookie, r#"{"action":"setBackupSettings"}"#).await;
+        assert_eq!(status, StatusCode::BAD_REQUEST);
+        assert_eq!(body["error"], json!("Настройки должны быть объектом"));
+
+        // Пустой пароль удаляет сохранённый
+        let (status, body) = post_json(
+            &router,
+            &cookie,
+            r#"{"action":"setBackupSettings","settings":{"ftp":{"password":""}}}"#,
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK, "{body}");
+        assert_eq!(body["settings"]["ftp"]["passwordSet"], json!(false));
+        assert_eq!(body["settings"]["ftp"]["host"], json!("127.0.0.1"));
+
+        // FTP выключен — повторная отправка не имеет смысла
+        let (status, body) = post_json(
+            &router,
+            &cookie,
+            r#"{"action":"retryBackupUpload","backupId":"x"}"#,
+        )
+        .await;
+        assert_eq!(status, StatusCode::BAD_REQUEST, "{body}");
+        assert_eq!(
+            body["error"],
+            json!("Отправка на FTP выключена в настройках")
+        );
+        let (status, body) = post_json(&router, &cookie, r#"{"action":"retryBackupUpload"}"#).await;
+        assert_eq!(status, StatusCode::BAD_REQUEST);
+        assert_eq!(body["error"], json!("Укажите идентификатор копии"));
+    }
+
+    #[tokio::test]
+    async fn deleting_a_backup_removes_only_the_local_file() {
+        let (app, dir) = app_with_dir().await;
+        let (router, cookie, _account, _transaction) = admin_with_data(&app).await;
+        let (_, created) = post_json(&router, &cookie, r#"{"action":"createBackupNow"}"#).await;
+        let id = created["backup"]["id"].as_str().unwrap().to_owned();
+        let path = dir
+            .join("backups")
+            .join("app")
+            .join(created["backup"]["fileName"].as_str().unwrap());
+        assert!(path.is_file());
+
+        let (status, body) = post_json(
+            &router,
+            &cookie,
+            &format!(r#"{{"action":"deleteBackup","backupId":"{id}"}}"#),
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK, "{body}");
+        assert_eq!(body, json!({ "success": true }));
+        assert!(!path.exists());
+        // Запись остаётся: копия числится «не локально»
+        let (_, list) = post_json(&router, &cookie, r#"{"action":"listBackups"}"#).await;
+        assert_eq!(list["backups"][0]["id"], id.as_str());
+        assert_eq!(list["backups"][0]["local"], json!(false));
+        let (status, body) =
+            get_status(&router, &cookie, &format!("/api/backups/{id}/download")).await;
+        assert_eq!(status, StatusCode::NOT_FOUND, "{body}");
+        assert_eq!(body["error"], json!("Файл копии отсутствует локально"));
+        let (status, body) = post_json(
+            &router,
+            &cookie,
+            &format!(
+                r#"{{"action":"restoreBackup","backupId":"{id}","password":"password-admin"}}"#
+            ),
+        )
+        .await;
+        assert_eq!(status, StatusCode::NOT_FOUND, "{body}");
+        assert_eq!(body["error"], json!("Файл копии отсутствует локально"));
+
+        // Неизвестная копия — 404; повторное удаление tolerate отсутствия файла? нет: файл отсутствует → 404
+        let (status, body) = post_json(
+            &router,
+            &cookie,
+            r#"{"action":"deleteBackup","backupId":"finflow-20000101-000000"}"#,
+        )
+        .await;
+        assert_eq!(status, StatusCode::NOT_FOUND, "{body}");
+        assert_eq!(body["error"], json!("Резервная копия не найдена"));
+    }
+
+    #[tokio::test]
+    async fn maintenance_mode_answers_503_except_get_auth_and_restore() {
+        let (app, _dir) = app_with_dir().await;
+        let (router, cookie) = registered(&app, "admin").await;
+        app.backups.enter_maintenance(true);
+        let message: Value = json!("Идёт восстановление из резервной копии");
+
+        let (status, body) = get_status(&router, &cookie, "/api/data").await;
+        assert_eq!(
+            (status, body["error"].clone()),
+            (StatusCode::SERVICE_UNAVAILABLE, message.clone())
+        );
+        let (status, body) = post_json(&router, &cookie, r##"{"action":"addAccount","name":"Счёт","type":"cash","balance":1,"currency":"RUB","color":"#000000"}"##).await;
+        assert_eq!(
+            (status, body["error"].clone()),
+            (StatusCode::SERVICE_UNAVAILABLE, message.clone())
+        );
+        let (status, _) = post_json(&router, &cookie, r#"{"action":"healthCheck"}"#).await;
+        assert_eq!(status, StatusCode::SERVICE_UNAVAILABLE);
+        for uri in [
+            "/api/auth/me",
+            "/api/auth/login",
+            "/api/auth/register",
+            "/api/auth/logout",
+            "/api/currency",
+            "/api/backups/x/download",
+        ] {
+            let method = match uri {
+                "/api/auth/me" | "/api/currency" | "/api/backups/x/download" => {
+                    axum::http::Method::GET
+                }
+                _ => axum::http::Method::POST,
+            };
+            let res = router
+                .clone()
+                .oneshot(
+                    Request::builder()
+                        .method(method)
+                        .uri(uri)
+                        .header(header::COOKIE, &cookie)
+                        .header(header::CONTENT_TYPE, "application/json")
+                        .body(Body::from(
+                            r#"{"name":"admin","password":"password-admin"}"#.to_owned(),
+                        ))
+                        .unwrap(),
+                )
+                .await
+                .unwrap();
+            let status = res.status();
+            let body = body_json(res).await;
+            assert_eq!(
+                (status, body["error"].clone()),
+                (StatusCode::SERVICE_UNAVAILABLE, message.clone()),
+                "{uri}"
+            );
+        }
+
+        // Исключения: проверка работоспособности, getAuth (с пометкой) и само восстановление
+        let (status, body) = get_status(&router, "", "/api/health").await;
+        assert_eq!((status, body["ok"].clone()), (StatusCode::OK, json!(true)));
+        let (status, body) = post_json(&router, &cookie, r#"{"action":"getAuth"}"#).await;
+        assert_eq!(status, StatusCode::OK, "{body}");
+        assert_eq!(body["maintenance"], json!(true));
+        assert_eq!(body["user"]["name"], json!("admin"));
+        let (status, body) = post_json(&router, "", r#"{"action":"getAuth"}"#).await;
+        assert_eq!(
+            (status, body["maintenance"].clone()),
+            (StatusCode::OK, json!(true))
+        );
+        let (status, body) = post_json(
+            &router,
+            &cookie,
+            r#"{"action":"restoreBackup","backupId":"x"}"#,
+        )
+        .await;
+        assert_eq!(
+            (status, body["error"].clone()),
+            (
+                StatusCode::BAD_REQUEST,
+                json!("Укажите пароль администратора")
+            )
+        );
+
+        // Обслуживание снято — всё работает как раньше
+        app.backups.enter_maintenance(false);
+        let (status, _) = get_status(&router, &cookie, "/api/data").await;
+        assert_eq!(status, StatusCode::OK);
+        let (_, body) = post_json(&router, &cookie, r#"{"action":"getAuth"}"#).await;
+        assert_eq!(body["maintenance"], json!(false));
+    }
+
+    #[tokio::test]
+    async fn restore_password_brute_force_is_rate_limited() {
+        let (app, _dir) = app_with_dir().await;
+        let (router, cookie, _account, _transaction) = admin_with_data(&app).await;
+        for _ in 0..10 {
+            let (status, _) = post_json(
+                &router,
+                &cookie,
+                r#"{"action":"restoreBackup","backupId":"finflow-20000101-000000","password":"мимо"}"#,
+            )
+            .await;
+            assert_eq!(status, StatusCode::UNAUTHORIZED);
+        }
+        // Одиннадцатая попытка — 429, даже с верным паролем
+        let (status, body) = post_json(
+            &router,
+            &cookie,
+            r#"{"action":"restoreBackup","backupId":"finflow-20000101-000000","password":"password-admin"}"#,
+        )
+        .await;
+        assert_eq!(status, StatusCode::TOO_MANY_REQUESTS, "{body}");
+        assert_eq!(
+            body["error"],
+            json!("Слишком много попыток. Попробуйте позже")
+        );
+        // Другие действия сессии работают
+        let (status, _) = get_status(&router, &cookie, "/api/data").await;
+        assert_eq!(status, StatusCode::OK);
     }
 
     #[tokio::test]

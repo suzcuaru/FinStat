@@ -17,3 +17,5 @@ tower-http = { workspace = true }
 
 [dev-dependencies]
 tower = { version = "0.5", features = ["util"] }
+chrono = { version = "0.4", features = ["clock"] }
+chrono-tz = "0.10"
