@@ -12,7 +12,8 @@ cargo test --all
 find "${TMPDIR:-/tmp}" -maxdepth 1 \( -name 'finflow-server-test-*' -o -name 'finflow-server-spa-*' \
   -o -name 'finflow-scheduler-*' -o -name 'finflow-backup-settings-*' -o -name 'finflow-secret-*' \
   -o -name 'finflow-manifest-*' -o -name 'finflow-ftp-*' -o -name 'finflow-ledger-test-*' \
-  -o -name 'finflow-core-test-*' \) -mmin +10 -exec rm -rf {} + 2>/dev/null || true
+  -o -name 'finflow-core-test-*' -o -name 'finflow-startup-test-*' \
+  -o -name 'finflow-desktop-ipc-test-*' \) -mmin +10 -exec rm -rf {} + 2>/dev/null || true
 if [ -f web/package.json ]; then
   cd web
   echo "=== web: lint ==="; bun run lint

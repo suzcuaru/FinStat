@@ -1,0 +1,39 @@
+[package]
+name = "finflow-desktop"
+version.workspace = true
+edition.workspace = true
+# Tauri 2.12 требует Rust 1.90, поэтому у десктопа своя минимальная версия:
+# у остальных крейтов workspace — 1.88.
+rust-version = "1.90"
+publish = false
+license.workspace = true
+
+# Unit-тесты lib и bin отключены: exe тестов без манифеста Tauri не стартует на
+# windows-gnu (ресурс вшивается только в bin и integration-тесты, см. build.rs).
+# Все тесты крейта — в tests/ipc.rs.
+[lib]
+test = false
+
+[[bin]]
+name = "finflow-desktop"
+test = false
+
+[dependencies]
+finflow-app = { path = "../crates/finflow-app" }
+finflow-core = { path = "../crates/finflow-core" }
+serde = { workspace = true }
+serde_json = { workspace = true }
+# Ветки закреплены по MSRV 1.90: tauri 2.13 и plugin-dialog 2.9 требуют уже 1.92+.
+tauri = { version = ">=2.12, <2.13", features = [] }
+tauri-plugin-dialog = ">=2.8, <2.9"
+
+[build-dependencies]
+tauri-build = ">=2.7, <2.8"
+
+# Интерфейс встраивается в exe только с этой компонентой; без неё окно ищет dev-сервер Vite.
+# Сборка на пользователе: `cargo build --release -p finflow-desktop --features custom-protocol`.
+[features]
+custom-protocol = ["tauri/custom-protocol"]
+
+[dev-dependencies]
+tokio = { workspace = true }

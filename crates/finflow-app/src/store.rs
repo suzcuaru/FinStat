@@ -517,6 +517,21 @@ where
     }))
 }
 
+/// Полный ответ `GET /api/data`: стандартные категории, журнал, данные и профиль вошедшего.
+/// Общая часть HTTP-сервера и десктопа, чтобы оба транспорта отвечали одинаково.
+pub async fn full_data(
+    pool: &sqlx::SqlitePool,
+    user: &crate::auth::UserRow,
+) -> Result<Value, AppError> {
+    let mut tx = pool.begin().await.map_err(db)?;
+    seed_default_categories(&mut tx, &user.id).await?;
+    tx.commit().await.map_err(db)?;
+    ensure_ledger(pool, &user.id).await?;
+    let mut payload = data_payload(pool, &user.id).await?;
+    payload["auth"] = user.auth_payload();
+    Ok(payload)
+}
+
 /// Счёт принадлежит пользователю.
 pub async fn owned_account<'a, E>(exec: E, user_id: &str, id: &str) -> Result<bool, AppError>
 where

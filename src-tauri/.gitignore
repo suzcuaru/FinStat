@@ -1,0 +1,5 @@
+# Сборка workspace идёт в корневой target/
+/target/
+
+# Генерируется tauri-build из capabilities
+/gen/schemas

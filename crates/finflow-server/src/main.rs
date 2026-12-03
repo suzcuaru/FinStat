@@ -212,35 +212,9 @@ async fn healthcheck(cfg: &Config) -> Result<(), Box<dyn std::error::Error>> {
     }
 }
 
-/// Проверяет целостность журнала перед запуском сервера (`docs/01-architecture.md`, раздел 10).
-/// Записи, не сходящиеся в ноль, прерывают запуск: сервер не стартует, база не меняется,
-/// а в stderr попадает количество и подсказка запустить `finflow-server check`.
-/// Расхождения остатков счетов с журналом запуск не блокируют — только строка в stderr:
-/// они исправляются пересчётом при работе.
-async fn verify_ledger_integrity(pool: &sqlx::SqlitePool) -> Result<(), String> {
-    let mut conn = pool.acquire().await.map_err(|e| e.to_string())?;
-    let integrity = finflow_core::ledger_integrity(&mut conn, None)
-        .await
-        .map_err(|e| e.to_string())?;
-    if integrity.unbalanced_entries > 0 {
-        return Err(format!(
-            "Журнал проводок не сходится: записей с несходящейся суммой: {}. \
-             Сервер не запущен, база не изменена. Выполните «finflow-server check» \
-             и при необходимости восстановите базу из копии.",
-            integrity.unbalanced_entries
-        ));
-    }
-    if !integrity.mismatches.is_empty() {
-        return Err(format!(
-            "Остатки счетов не совпадают с журналом: счетов с расхождением: {}. \
-             Сервер не запущен, база не изменена. Выполните «finflow-server check» \
-             и при необходимости восстановите базу из копии.",
-            integrity.mismatches.len()
-        ));
-    }
-    Ok(())
-}
-
+// Проверка целостности журнала перед запуском перенесена в `finflow_app::startup::startup_check`:
+// десктоп при запуске выполняет ту же проверку с тем же сообщением
+// (`docs/01-architecture.md`, раздел 10).
 async fn serve(cfg: Config) -> Result<(), Box<dyn std::error::Error>> {
     let path = database_path(&cfg)?;
     if let Some(parent) = path.parent() {
@@ -266,7 +240,7 @@ async fn serve(cfg: Config) -> Result<(), Box<dyn std::error::Error>> {
     }
     // Несходящиеся записи журнала не дают серверу подняться: `?` вернёт ошибку,
     // `main` напечатает её в stderr и выйдет с кодом 1, ничего в базе не меняя
-    verify_ledger_integrity(&pool).await?;
+    finflow_app::startup::startup_check(&pool).await?;
     // Резервные копии: `<DATA_DIR>/backups/app`; планировщик — внутри процесса сервера
     let backups =
         finflow_app::backups::BackupStore::new(cfg.data_dir.clone(), env!("CARGO_PKG_VERSION"));
@@ -629,14 +603,7 @@ async fn get_data_inner(app: &App, headers: &header::HeaderMap) -> Result<Value,
     let user = current_user(app, headers)
         .await?
         .ok_or_else(AppError::unauthorized)?;
-    let pool = &app.ctx.pool;
-    let mut tx = pool.begin().await.map_err(finflow_app::store::db)?;
-    finflow_app::store::seed_default_categories(&mut tx, &user.id).await?;
-    tx.commit().await.map_err(finflow_app::store::db)?;
-    finflow_app::store::ensure_ledger(pool, &user.id).await?;
-    let mut payload = finflow_app::store::data_payload(pool, &user.id).await?;
-    payload["auth"] = user.auth_payload();
-    Ok(payload)
+    finflow_app::store::full_data(&app.ctx.pool, &user).await
 }
 
 /// `POST /api/data { action, ... }` — единый маршрутизатор действий.
@@ -1940,7 +1907,7 @@ mod tests {
             .unwrap();
 
         // Пустая база после миграций: проверка проходит
-        verify_ledger_integrity(&pool).await.unwrap();
+        finflow_app::startup::startup_check(&pool).await.unwrap();
 
         // Администратор со счётом и одной операцией: журнал сходится, проверка снова проходит
         let app = App::new(
@@ -1949,14 +1916,17 @@ mod tests {
             finflow_app::backups::BackupStore::new(&dir, "0.1.0-test"),
         );
         let (_router, _cookie, _account, transaction) = admin_with_data(&app).await;
-        verify_ledger_integrity(&pool).await.unwrap();
+        finflow_app::startup::startup_check(&pool).await.unwrap();
 
         // Расхождение остатка счёта с журналом — отказ (решение владельца 03.12.2026)
         sqlx::query("UPDATE Account SET balance = 999")
             .execute(&pool)
             .await
             .unwrap();
-        let error = verify_ledger_integrity(&pool).await.unwrap_err();
+        let error = finflow_app::startup::startup_check(&pool)
+            .await
+            .unwrap_err();
+        let error = error.to_string();
         assert!(error.contains("счетов с расхождением: 1"), "{error}");
         assert!(error.contains("finflow-server check"), "{error}");
 
@@ -1969,7 +1939,10 @@ mod tests {
         .execute(&pool)
         .await
         .unwrap();
-        let error = verify_ledger_integrity(&pool).await.unwrap_err();
+        let error = finflow_app::startup::startup_check(&pool)
+            .await
+            .unwrap_err();
+        let error = error.to_string();
         assert!(
             error.contains("записей с несходящейся суммой: 1"),
             "{error}"

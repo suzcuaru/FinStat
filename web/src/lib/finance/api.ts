@@ -1,16 +1,20 @@
 /**
- * HTTP-помощники для /api/data.
+ * Помощники для /api/data: два транспорта с одним контрактом.
+ * В окне Tauri (есть window.__TAURI_INTERNALS__) — IPC-команды десктопа,
+ * в браузере — HTTP. Компоненты не знают, какой транспорт используется.
  * При ответе 401 (нет или истекла сессия) сбрасывают состояние входа
  * через auth-store и бросают ApiError — вызывающий код решает, что показать.
  * Ответ 503 (режим обслуживания: идёт восстановление из копии) — не истечение
  * сессии: вход не сбрасывается, интерфейсу отправляется событие maintenance.
  */
+import { invoke } from '@tauri-apps/api/core'
 import { useAuthStore } from './auth-store'
 
 /**
  * Базовый адрес API: переменная окружения VITE_API_BASE_URL (задаётся при сборке).
  * Пустая строка — тот же источник, что и страница; в разработке путь /api
  * проксируется dev-сервером Vite на VITE_DEV_API_TARGET (см. vite.config.ts).
+ * В окне Tauri базовый адрес не используется: запросы идут через IPC.
  */
 export const API_BASE_URL: string = (import.meta.env.VITE_API_BASE_URL as string | undefined) ?? ''
 
@@ -19,6 +23,10 @@ export const FINFLOW_SESSION_EXPIRED_EVENT = 'finflow-session-expired'
 
 /** Событие «сервер в режиме обслуживания (восстановление из копии)», detail: { message } */
 export const FINFLOW_MAINTENANCE_EVENT = 'finflow-maintenance'
+
+/** Окно Tauri: команды уходят через IPC, а не HTTP (см. src-tauri/src/lib.rs) */
+const isTauri: boolean =
+  typeof window !== 'undefined' && '__TAURI_INTERNALS__' in window
 
 /** Ошибка API: HTTP-статус и текст из ответа сервера */
 export class ApiError extends Error {
@@ -38,7 +46,7 @@ function handleUnauthorized(): void {
   }
 }
 
-function handleMaintenance(res: Response, message: string): void {
+function handleMaintenance(message: string): void {
   if (typeof window !== 'undefined') {
     window.dispatchEvent(
       new CustomEvent(FINFLOW_MAINTENANCE_EVENT, { detail: { message } })
@@ -64,25 +72,50 @@ interface ParseOptions {
   keepSessionOn401?: boolean
 }
 
-async function parseResponse<T>(res: Response, options?: ParseOptions): Promise<T> {
-  if (res.status === 401) {
-    const message = await readErrorMessage(res)
+/** Применяет последствия ошибки и бросает ApiError. HTTP и IPC — одинаково. */
+function throwApiError(
+  status: number,
+  message: string,
+  options?: ParseOptions
+): never {
+  if (status === 401) {
     if (!options?.keepSessionOn401) {
       handleUnauthorized()
     }
     throw new ApiError(401, message)
   }
-  if (res.status === 503) {
+  if (status === 503) {
     // Режим обслуживания (восстановление из резервной копии) — не истечение сессии:
     // вход сохраняем, интерфейс показывает заглушку и ждёт завершения
-    const message = await readErrorMessage(res)
-    handleMaintenance(res, message)
+    handleMaintenance(message)
     throw new ApiError(503, message)
   }
+  throw new ApiError(status, message)
+}
+
+async function parseResponse<T>(res: Response, options?: ParseOptions): Promise<T> {
   if (!res.ok) {
-    throw new ApiError(res.status, await readErrorMessage(res))
+    throwApiError(res.status, await readErrorMessage(res), options)
   }
   return (await res.json()) as T
+}
+
+/**
+ * Разбор ошибки IPC: объект `{ status, message }` от десктопа (docs/04-api-contract.md,
+ * раздел 5). Строит ApiError с теми же последствиями, что и HTTP-ответ.
+ */
+function throwIpcError(raw: unknown, options?: ParseOptions): never {
+  let status = 0
+  let message = ''
+  if (typeof raw === 'object' && raw !== null) {
+    const shape = raw as { status?: unknown; message?: unknown }
+    if (typeof shape.status === 'number') status = shape.status
+    if (typeof shape.message === 'string') message = shape.message
+  }
+  if (!message) {
+    message = status > 0 ? `Ошибка запроса (${status})` : 'Не удалось выполнить запрос'
+  }
+  throwApiError(status, message, options)
 }
 
 /** POST /api/data с действием `action` и дополнительными полями */
@@ -91,6 +124,13 @@ export async function apiPost<T = Record<string, unknown>>(
   data?: Record<string, unknown>,
   options?: ParseOptions
 ): Promise<T> {
+  if (isTauri) {
+    try {
+      return await invoke<T>('api_post', { action, payload: data ?? {} })
+    } catch (raw) {
+      throwIpcError(raw, options)
+    }
+  }
   const res = await fetch(`${API_BASE_URL}/api/data`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
@@ -101,6 +141,13 @@ export async function apiPost<T = Record<string, unknown>>(
 
 /** GET /api/data — все данные пользователя */
 export async function apiGet<T = Record<string, unknown>>(): Promise<T> {
+  if (isTauri) {
+    try {
+      return await invoke<T>('api_get', { path: '/api/data' })
+    } catch (raw) {
+      throwIpcError(raw)
+    }
+  }
   const res = await fetch(`${API_BASE_URL}/api/data`)
   return parseResponse<T>(res)
 }
