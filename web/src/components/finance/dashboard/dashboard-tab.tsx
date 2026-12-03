@@ -1,7 +1,7 @@
 import React, { useMemo, useState, useEffect } from 'react'
 import { useTheme } from 'next-themes'
 import { motion } from 'framer-motion'
-import { API_BASE_URL } from '@/lib/finance/api'
+import { apiGetPath } from '@/lib/finance/api'
 import {
   Wallet,
   TrendingUp,
@@ -273,9 +273,9 @@ function CurrencyBalanceCard({
     if (!currencyEnabled) return
     const fetchRates = async () => {
       try {
-        const res = await fetch(`${API_BASE_URL}/api/currency`)
-        if (!res.ok) return
-        const data = await res.json()
+        const data = await apiGetPath<{ rates: { code: string; rate: number }[] }>(
+          '/api/currency'
+        )
         const rateMap: Record<string, number> = {}
         for (const r of data.rates) {
           rateMap[r.code] = r.rate

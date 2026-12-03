@@ -1,5 +1,5 @@
 import { create } from 'zustand';
-import { apiPost, ApiError, API_BASE_URL } from './api';
+import { apiPost, apiAuthPost, apiAuthLogout, ApiError } from './api';
 
 /** Роль учётной записи */
 export type UserRole = 'admin' | 'user';
@@ -52,26 +52,21 @@ function parseProviders(raw: string | null | undefined): AiProviderConfig[] {
   }
 }
 
+// Вход и регистрация идут общим транспортом (в окне Tauri — IPC, в браузере —
+// HTTP); 401 здесь означает неверные учётные данные, а не истёкшую сессию
 async function requestAuthUser(
   path: 'login' | 'register',
   body: Record<string, unknown>
 ): Promise<AuthResult & { user?: SessionUser }> {
   try {
-    const res = await fetch(`${API_BASE_URL}/api/auth/${path}`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(body),
-    });
-    const data = (await res.json().catch(() => null)) as AuthUserResponse | null;
-    if (!res.ok) {
-      return { ok: false, error: data?.error || 'Не удалось выполнить вход' };
-    }
+    const data = await apiAuthPost<AuthUserResponse>(path, body);
     if (!data?.user) {
       return { ok: false, error: 'Некорректный ответ сервера' };
     }
     return { ok: true, user: data.user };
-  } catch {
-    return { ok: false, error: 'Не удалось подключиться к серверу' };
+  } catch (e) {
+    const message = e instanceof ApiError ? e.message : 'Не удалось подключиться к серверу';
+    return { ok: false, error: message };
   }
 }
 
@@ -193,7 +188,7 @@ export const useAuthStore = create<AuthState>()((set, get) => ({
 
   logout: async () => {
     try {
-      await fetch(`${API_BASE_URL}/api/auth/logout`, { method: 'POST' });
+      await apiAuthLogout();
     } catch {
       // Локально выходим даже если сервер недоступен
     }

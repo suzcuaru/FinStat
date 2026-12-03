@@ -1,7 +1,7 @@
 import React, { useState, useEffect, useCallback, useMemo } from 'react'
 import { useTheme } from 'next-themes'
 import { motion, AnimatePresence } from 'framer-motion'
-import { API_BASE_URL } from '@/lib/finance/api'
+import { apiGetPath } from '@/lib/finance/api'
 import {
   CircleDollarSign,
   WifiOff,
@@ -516,9 +516,7 @@ export function CurrencyRatesTab() {
     setLoading(true)
     setError(false)
     try {
-      const res = await fetch(`${API_BASE_URL}/api/currency?indicators=true`)
-      if (!res.ok) throw new Error('Failed to fetch')
-      const data: ApiResponse = await res.json()
+      const data = await apiGetPath<ApiResponse>('/api/currency?indicators=true')
       setRates(data.rates)
       setSource(data.source)
       setIndicators(data.indicators || null)
@@ -540,9 +538,7 @@ export function CurrencyRatesTab() {
         keyRateHistory: chartType === 'keyRate' || chartType === 'currency' ? 'true' : 'false',
         ruoniaHistory: chartType === 'ruonia' ? 'true' : 'false',
       })
-      const res = await fetch(`${API_BASE_URL}/api/currency?${params}`)
-      if (!res.ok) return
-      const data: ApiResponse = await res.json()
+      const data = await apiGetPath<ApiResponse>(`/api/currency?${params}`)
 
       if (data.currencyHistory && data.currencyHistory.length > 0) {
         setCurrencyHistory(data.currencyHistory)

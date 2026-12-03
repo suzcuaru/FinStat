@@ -102,9 +102,9 @@ async function parseResponse<T>(res: Response, options?: ParseOptions): Promise<
 
 /**
  * Разбор ошибки IPC: объект `{ status, message }` от десктопа (docs/04-api-contract.md,
- * раздел 5). Строит ApiError с теми же последствиями, что и HTTP-ответ.
+ * раздел 5). Возвращает статус и текст; пустой текст заменяется общим.
  */
-function throwIpcError(raw: unknown, options?: ParseOptions): never {
+function ipcErrorParts(raw: unknown): { status: number; message: string } {
   let status = 0
   let message = ''
   if (typeof raw === 'object' && raw !== null) {
@@ -115,6 +115,15 @@ function throwIpcError(raw: unknown, options?: ParseOptions): never {
   if (!message) {
     message = status > 0 ? `Ошибка запроса (${status})` : 'Не удалось выполнить запрос'
   }
+  return { status, message }
+}
+
+/**
+ * Разбор ошибки IPC с последствиями (401 сбрасывает вход, 503 — обслуживание):
+ * строит ApiError так же, как HTTP-ответ с тем же статусом.
+ */
+function throwIpcError(raw: unknown, options?: ParseOptions): never {
+  const { status, message } = ipcErrorParts(raw)
   throwApiError(status, message, options)
 }
 
@@ -150,4 +159,68 @@ export async function apiGet<T = Record<string, unknown>>(): Promise<T> {
   }
   const res = await fetch(`${API_BASE_URL}/api/data`)
   return parseResponse<T>(res)
+}
+
+/**
+ * POST на маршрут /api/auth/<path> (вход, регистрация): в окне Tauri — команды
+ * IPC `auth_login` / `auth_register`, в браузере — HTTP без изменений. Тела
+ * запросов и ответы — те же JSON. Ошибка — ApiError со статусом и текстом как
+ * у HTTP-ответа, но без побочных действий: 401 здесь — неверные учётные
+ * данные, а не истёкшая сессия.
+ */
+export async function apiAuthPost<T = Record<string, unknown>>(
+  path: 'login' | 'register',
+  body: Record<string, unknown>
+): Promise<T> {
+  if (isTauri) {
+    try {
+      return await invoke<T>(path === 'login' ? 'auth_login' : 'auth_register', { body })
+    } catch (raw) {
+      const { status, message } = ipcErrorParts(raw)
+      throw new ApiError(status, message)
+    }
+  }
+  const res = await fetch(`${API_BASE_URL}/api/auth/${path}`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(body),
+  })
+  if (!res.ok) {
+    throw new ApiError(res.status, await readErrorMessage(res))
+  }
+  return (await res.json()) as T
+}
+
+/**
+ * POST /api/auth/logout: в окне Tauri — команда IPC `auth_logout`, в браузере —
+ * HTTP. Вызывающий код выходит локально даже при недоступном сервере.
+ */
+export async function apiAuthLogout(): Promise<void> {
+  if (isTauri) {
+    await invoke('auth_logout')
+    return
+  }
+  await fetch(`${API_BASE_URL}/api/auth/logout`, { method: 'POST' })
+}
+
+/**
+ * GET на маршрут вне /api/data (курсы валют): в окне Tauri — команда IPC
+ * `api_get`, в браузере — HTTP. Ошибка — ApiError без побочных действий:
+ * маршруты вроде /api/currency в десктопе пока отвечают 404, и вкладка
+ * показывает это как обычную ошибку загрузки.
+ */
+export async function apiGetPath<T = Record<string, unknown>>(path: string): Promise<T> {
+  if (isTauri) {
+    try {
+      return await invoke<T>('api_get', { path })
+    } catch (raw) {
+      const { status, message } = ipcErrorParts(raw)
+      throw new ApiError(status, message)
+    }
+  }
+  const res = await fetch(`${API_BASE_URL}${path}`)
+  if (!res.ok) {
+    throw new ApiError(res.status, await readErrorMessage(res))
+  }
+  return (await res.json()) as T
 }

@@ -306,7 +306,18 @@ async fn auth_me(state: tauri::State<'_, Desktop>) -> Result<Value, IpcError> {
 
 /// Каталог данных по платформе (`docs/01-architecture.md`, раздел 6):
 /// Windows — `%APPDATA%\FinFlow`, Linux — `~/.local/share/finflow`.
+///
+/// Отладочные сборки (без компоненты `custom-protocol`) могут переназначить
+/// каталог переменной окружения `FINFLOW_DESKTOP_DATA_DIR` — чтобы проверки
+/// запуска шли на временной базе, а не в настоящем каталоге данных.
+/// В сборке с интерфейсом (custom-protocol) переменная игнорируется.
 fn data_root(handle: &tauri::AppHandle) -> Result<PathBuf, String> {
+    #[cfg(not(feature = "custom-protocol"))]
+    if let Ok(dir) = std::env::var("FINFLOW_DESKTOP_DATA_DIR") {
+        if !dir.trim().is_empty() {
+            return Ok(PathBuf::from(dir));
+        }
+    }
     let base = handle.path().data_dir().map_err(|e| e.to_string())?;
     let dir = if cfg!(target_os = "windows") {
         "FinFlow"
