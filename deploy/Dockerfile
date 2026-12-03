@@ -20,6 +20,10 @@ WORKDIR /app
 COPY Cargo.toml Cargo.lock ./
 COPY crates ./crates
 COPY migrations ./migrations
+# `src-tauri` — член workspace: cargo разбирает его манифест (и требует исходник
+# библиотеки) даже при сборке только сервера.
+COPY src-tauri/Cargo.toml ./src-tauri/Cargo.toml
+COPY src-tauri/src ./src-tauri/src
 ARG PROFILE=release
 RUN cargo build --${PROFILE} -p finflow-server
 
