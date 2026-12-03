@@ -1,16 +1,20 @@
 # 02. Модель данных
 
-Назначение: схема базы, миграции и целевые добавления. Версия 1 · 2026-11-30 · статус: черновик.
-«Как есть» сверено с `legacy/prisma/schema.prisma`, `legacy/prisma/migrations/` и `legacy/src/lib/finance/ledger.ts`.
+Назначение: схема базы, миграции и целевые добавления. Версия 3 · 2026-12-03 · статус: на проверке (сверен с кодом 03.12.2026; дополнен по R5-0 — принятие базы старого формата, журнал сразу после миграций).
+«Как есть» — по `legacy/prisma/schema.prisma`, `legacy/prisma/migrations/` и `legacy/src/lib/finance/ledger.ts`;
+целевая миграция, журнал миграций и код ядра сверены с `migrations/`, `crates/finflow-core/src/` и
+`crates/finflow-app/src/` 03.12.2026.
 
 ## 1. Общие положения
 
 - СУБД — SQLite, один файл. Режим WAL, внешние ключи включены.
 - Все данные пользователя имеют `userId`. Без владельца — только общие строки (раздел 4).
 - Деньги: в строках пользователя — дробные (рубли, `Float` в legacy); в журнале — целые копейки (`INTEGER`).
-- Дата-время хранится в формате Prisma (текст ISO-8601 UTC). При переносе в Rust формат сохраняется,
-  чтобы старая база читалась без преобразования.
-- JSON в текстовых колонках: `User.aiProviders`, новое — `ReceiptDraft.items`, `OutboxItem.action`.
+- Дата-время в реальной базе хранится в двух видах: числом миллисекунд с 1970 года (строки, записанные
+  Prisma) и текстом ISO (строки, записанные SQL-миграциями через `CURRENT_TIMESTAMP`). Код читает оба вида
+  (`stored_date_ms` в `crates/finflow-core/src/ledger.rs`), пишет в формате Prisma (миллисекунды),
+  наружу отдаёт строки ISO (`DateValue::to_iso` в `crates/finflow-app/src/ctx.rs`).
+- JSON в текстовых колонках: `User.aiProviders`, `Setting.value`; новое — `ReceiptDraft.items`, `OutboxItem.action`.
 
 ## 2. Таблицы «как есть»
 
@@ -40,7 +44,7 @@
 | `Category` | `id` PK; `name`; `type` (`income` \| `expense`); `icon`; `color`; `userId` FK CASCADE | → User |
 | `Transaction` | `id` PK; `type` (`income` \| `expense` \| `transfer`); `amount` Float; `description`, `""`; `categoryId` FK → Category RESTRICT; `accountId` FK → Account CASCADE; `toAccountId` NULL FK → Account SET NULL; `date`; `createdAt`, `updatedAt`; `userId` FK CASCADE | → User, Category, Account |
 | `Budget` | `id` PK; `categoryId` FK CASCADE; `amount` Float; `month` TEXT `yyyy-MM`; `userId` FK CASCADE | → User, Category |
-| `Goal` | `id` PK; `name`; `targetAmount` Float; `currentAmount` Float, 0; `deadline` NULL; `color`; `createdAt`, `updatedAt`; `userId` FK CASCADE | → User |
+| `Goal` | `id` PK; `name`; `targetAmount` Float; `currentAmount` Float, 0; `deadline` NULL; `color`, `#3b82f6`; `createdAt`, `updatedAt`; `userId` FK CASCADE | → User |
 | `RecurringTransaction` | `id` PK; `type`; `amount` Float; `description`; `categoryId` FK RESTRICT; `accountId` FK CASCADE; `frequency` (`daily` \| `weekly` \| `monthly` \| `yearly`); `dayOfWeek`, `dayOfMonth` NULL; `startDate`; `endDate` NULL; `lastGenerated` NULL; `isActive`, true; `createdAt`, `updatedAt`; `userId` FK CASCADE | → User, Category, Account |
 | `Setting` | `id` PK (cuid); `key`; `value` TEXT (JSON); `updatedAt`; `userId` NULL FK CASCADE | UNIQUE (`userId`, `key`); NULL — общий флаг |
 | `Backup` | `id` PK (cuid); `data` TEXT (JSON прежнего формата); `createdAt`; `userId` FK CASCADE | → User; не используется с Э4 |
@@ -70,35 +74,71 @@
 | `20261124000000_baseline` | Схема до журнала: `Auth` (одна строка), счета, категории, операции, бюджеты, цели, регулярные, `AiChatMessage`, `Setting` (ключ — PK), `CurrencyRate`, `Backup` |
 | `20261124120000_ledger` | Добавляет `LedgerAccount`, `Entry`, `Posting` и их индексы |
 | `20261125100000_users_sessions` | Создаёт `User`, `Session`; строку `Auth` превращает в пользователя `user-admin` (администратор) с хешем `legacy$…`; удаляет `Auth` |
-| `20261125110000_data_ownership` | Добавляет `userId` во все таблицы данных, журнала и `Setting`; таблицы пересозданы; существующие строки отданы `user-admin`; уникальный индекс `Setting (userId, key)` |
+| `20261125110000_data_ownership` | Добавляет `userId` во все таблицы данных пользователя, в `LedgerAccount`, `Entry` и `Setting`; таблицы пересозданы (`Posting`, `AiChatMessage`, `CurrencyRate` — без владельца — не меняются); существующие строки отданы `user-admin`; системные счета плана и флаг `ledger-built` остаются с `userId` NULL; уникальный индекс `Setting (userId, key)` |
 
 ## 4. Целевое решение
 
-- Четыре миграции переносятся в `migrations/` без изменений. Их применяет раннер Rust.
-- Журнал миграций — `_finflow_migrations(name TEXT PK, checksum TEXT, appliedAt)`.
+- Четыре миграции перенесены в `migrations/` без изменений; пятая — `20261130120000_sync_and_receipts` (R1).
+  Порядок применения задаёт список в `crates/finflow-core/src/db.rs` (раннер). Миграции выполняются вне
+  транзакции, так как переключают `PRAGMA foreign_keys`; при несовпадении контрольной суммы уже применённой
+  миграции раннер завершается ошибкой.
+- Журнал миграций — `_finflow_migrations` (`name` TEXT PK, `checksum` TEXT NOT NULL, `applied_at` TEXT NOT NULL);
+  таблицу создаёт сам раннер (`CREATE TABLE IF NOT EXISTS`, `crates/finflow-core/src/db.rs`), а не файл миграции.
 - Распознавание прежней базы: миграция считается применённой, если она есть в `_prisma_migrations`
-  с заполненным `finished_at`. Проверяется на копии реальной базы (R1).
+  с заполненным `finished_at` и пустым `rolled_back_at`; она вносится в `_finflow_migrations` без повторного
+  выполнения. Проверено на копии реальной базы (R1).
+- База старого формата без журнала миграций (R5, новое решение): в `_finflow_migrations` нет ни одной записи,
+  `_prisma_migrations` отсутствует или пуста, но таблицы прежнего приложения есть (например, `Account`) —
+  так выглядела база, созданная `prisma db push`. Прежняя реализация принимала её вслепую: отмечала базовую
+  миграцию применённой и выполняла остальные (`legacy/deploy/entrypoint.sh`, шаг 3 раздела 1.2
+  `docs/11-deploy.md`). Новая делает то же со сверкой схемы (`legacy_schema_matches`,
+  `crates/finflow-core/src/db.rs`): схема, которую создаёт базовая миграция `20261124000000_baseline`,
+  выполняется в памяти; каждая её таблица и каждый столбец должны быть в базе. При совпадении базовая
+  миграция вносится в журнал без выполнения, остальные применяются как обычно; отчёт мигратора получает
+  признак «принята база старого формата» (`legacy_adopted`). Расхождение — отказ с перечислением
+  недостающих таблиц и столбцов; база не меняется, миграции не применяются. Проверка на копии настоящей
+  базы старого формата — у координатора.
+- Идентификаторы новых строк создаёт сторона действия: `<префикс>-<32 hex>` (`new_id`,
+  `crates/finflow-core/src/ledger.rs`); прежние идентификаторы действительны. Журнальные строки получают
+  префиксы `ent` (запись), `pos` (проводка), `set` (настройка).
 - Новая миграция R1 добавляет:
 
 | Объект | Колонки | Индексы | Зачем |
 |---|---|---|---|
-| `OutboxItem` | `id` INTEGER PK AUTOINCREMENT; `userId` FK CASCADE; `clientId` TEXT; `action` TEXT (JSON: имя и поля); `createdAt` | (`userId`, `id`) | Очередь синхронизации (`docs/05-sync.md`) |
-| `ReceiptDraft` | `id` PK; `userId` FK CASCADE; `source` (`qr` \| `ocr` \| `manual`); `qrPayload` NULL; `fn` TEXT NULL; `fd` INTEGER NULL; `fp` INTEGER NULL; `receiptDate` NULL; `sumMinor` INTEGER NULL; `merchant` NULL; `items` TEXT (JSON); `status` (`draft` \| `pending` \| `confirmed` \| `discarded`); `createdAt` | UNIQUE (`userId`, `fn`, `fd`, `fp`) | Черновики чеков и защита от дублей (`docs/08-receipts-qr-ocr.md`) |
-| `Entry.seq` | INTEGER NULL | (`userId`, `seq`) | Инкрементальная выгрузка журнала |
-| `Transaction.dedupeKey` | TEXT NULL | UNIQUE (`userId`, `dedupeKey`) | Дубли регулярных платежей |
-| `Setting.scope` | TEXT, `synced` | — | `synced` \| `local` |
-| `SyncState` | `userId` PK FK CASCADE; `serverUrl`; `cursor` INTEGER; `epoch` INTEGER | — | Состояние привязки устройства |
+| `OutboxItem` | `id` INTEGER PK AUTOINCREMENT; `userId` FK CASCADE; `clientId` TEXT; `action` TEXT (JSON: имя и поля); `createdAt` | (`userId`, `id`) | Очередь синхронизации (`docs/05-sync.md`) — запись и отправка планируется (R6) |
+| `ReceiptDraft` | `id` TEXT PK; `userId` FK CASCADE; `source` (`qr` \| `ocr` \| `manual`); `qrPayload` NULL; `fn` TEXT NULL; `fd` INTEGER NULL; `fp` INTEGER NULL; `receiptDate` NULL; `sumMinor` INTEGER NULL; `merchant` NULL; `items` TEXT NOT NULL DEFAULT `[]` (JSON); `status` (`draft` \| `pending` \| `confirmed` \| `discarded`), DEFAULT `draft`; `createdAt` | UNIQUE (`userId`, `fn`, `fd`, `fp`) | Черновики чеков и защита от дублей (`docs/08-receipts-qr-ocr.md`) — планируется (R7) |
+| `Entry.seq` | INTEGER NULL | (`userId`, `seq`) | Инкрементальная выгрузка журнала — планируется (после R6); колонка и индекс применены |
+| `Transaction.dedupeKey` | TEXT NULL | UNIQUE (`userId`, `dedupeKey`) | Дубли регулярных платежей — присвоение ключа планируется (R6) |
+| `Setting.scope` | TEXT NOT NULL, `synced` | — | `synced` \| `local`; применяется: пользовательские настройки — `synced`, настройки копий — `local` |
+| `SyncState` | `userId` PK FK CASCADE; `serverUrl` TEXT NOT NULL, `""`; `cursor` INTEGER NOT NULL, 0; `epoch` INTEGER NOT NULL, 0 | — | Состояние привязки устройства — планируется (R6) |
 | `_finflow_migrations` | см. выше | — | Журнал миграций |
 
+- Журнал строится сразу после миграций, а не при первой загрузке данных (R5, новое решение):
+  `prepare_ledgers` (`crates/finflow-app/src/store.rs`) строит журнал всем пользователям и вызывается
+  в командах `migrate` и `serve` (в `serve` — до планировщика копий). У пользователя со счетами
+  и категориями вводные остатки становятся записями журнала (`ensure_ledger`, повторный вызов ничего
+  не меняет). Так база согласована до первой загрузки данных и до первой резервной копии; раньше
+  журнал строился лениво, при первой загрузке, как в прежнем приложении.
+- Восстановление копии без журнала не обнуляет остатки (R5, новое решение): если копия снята до первой
+  загрузки данных, журнала в ней нет, и вводные остатки берутся из `Account.balance` копии. После вставки
+  строк и до пересчёта остатков журнал строится пользователям копии (`ensure_ledger_tx`,
+  `crates/finflow-app/src/backups/mod.rs`, шаг 4а) — внутри той же транзакции. Подробности —
+  `docs/10-backups.md`, раздел 4.
 - Колонка `Account.balance` остаётся производным значением (кэш журнала). Её удаление — отдельное решение.
 
 ## 5. Что проверить при переносе
 
-- Формат даты-времени в строках реальной базы и его чтение в Rust.
+- Формат даты-времени в строках реальной базы — проверено: встречаются оба вида (число миллисекунд
+  и текст ISO), читаются через `stored_date_ms` (проверено на копии, R1; сверено с кодом 03.12.2026).
+- Имя `Transaction` — зарезервированное слово SQLite: в SQL имя таблицы берётся в кавычки
+  (`"Transaction"`, например `ALTER TABLE "Transaction"` в `20261130120000_sync_and_receipts`).
 - `PRAGMA foreign_keys` при пересоздании таблиц в старых миграциях.
 - Таблица `Backup`: данные прежних копий не переносятся в новый формат (файлы).
 
 ## 6. Открытые вопросы
 
+- Уникальный индекс `ReceiptDraft (userId, fn, fd, fp)` не отсеивает строки с NULL в `fn`/`fd`/`fp`
+  (в SQLite NULL не равен NULL): черновики без полных реквизитов дубликатом не считаются.
+  Достаточно ли этого для защиты от дублей — решить в R7.
 - Убрать ли неиспользуемые `AiChatMessage`, `CurrencyRate`, `Backup` новой миграцией.
 - Одновременная работа двух устройств с одной базой файла — не поддерживается, подтвердить запретом в коде.

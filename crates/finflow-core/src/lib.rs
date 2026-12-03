@@ -6,7 +6,7 @@ pub mod models;
 pub mod money;
 pub mod postings;
 
-pub use db::{connect, migrate, open_and_migrate, DbError, MigrationReport};
+pub use db::{connect, migrate, open_and_migrate, DbError, MigrationReport, BASELINE_MIGRATION};
 pub use ledger::{
     ensure_account_ledger_account, ensure_category_ledger_account, ensure_system_ledger_accounts,
     ledger_integrity, ledger_sum, new_id, rebuild_ledger, record_operation,

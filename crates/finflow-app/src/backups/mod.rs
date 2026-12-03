@@ -717,6 +717,20 @@ impl BackupStore {
                 }
             }
 
+            // 4а. Копия без журнала (снята до первой загрузки данных): остатки счетов в ней
+            // единственный источник вводных остатков, поэтому журнал строится до пересчёта
+            let user_ids: Vec<String> = tables
+                .get("User")
+                .and_then(Value::as_array)
+                .map(|rows| {
+                    rows.iter()
+                        .filter_map(|row| row["id"].as_str().map(str::to_owned))
+                        .collect()
+                })
+                .unwrap_or_default();
+            for user_id in &user_ids {
+                crate::store::ensure_ledger_tx(&mut tx, user_id).await?;
+            }
             // 5. Остатки счетов всегда производная журнала
             finflow_core::refresh_account_balances(&mut tx, &[], None)
                 .await
@@ -1074,6 +1088,100 @@ mod tests {
         assert_eq!(a, b);
         let tables = serde_json::from_str::<Value>(r#"{"User":[{"id":"u"}]}"#).unwrap();
         assert_eq!(compute_checksum(&tables).len(), 64);
+    }
+
+    /// База, где у пользователя есть счёт с остатком, но журнала ещё нет —
+    /// так выглядит база старого формата сразу после миграций.
+    async fn pool_with_unjournaled_account(tag: &str) -> (SqlitePool, PathBuf) {
+        let dir =
+            std::env::temp_dir().join(format!("finflow-restore-test-{tag}-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let (pool, _) = finflow_core::open_and_migrate(&dir.join("t.db"))
+            .await
+            .unwrap();
+        let now = now_ms();
+        sqlx::query(
+            "INSERT INTO User (id, name, passwordHash, role, onboardingCompleted, aiEnabled, transactionPeriod, aiProviders, activeAiProvider, createdAt, updatedAt)
+             VALUES ('u-restore', 'restore-test', 'x', 'admin', 1, 0, 'this-month', '[]', '', ?, ?)",
+        )
+        .bind(now)
+        .bind(now)
+        .execute(&pool)
+        .await
+        .unwrap();
+        sqlx::query(
+            "INSERT INTO Account (id, name, type, balance, currency, color, excludeFromBalance, createdAt, updatedAt, userId)
+             VALUES ('a-restore', 'Тестовый счёт', 'cash', 1250.5, 'RUB', '#123456', 0, ?, ?, 'u-restore')",
+        )
+        .bind(now)
+        .bind(now)
+        .execute(&pool)
+        .await
+        .unwrap();
+        (pool, dir)
+    }
+
+    #[tokio::test]
+    async fn prepare_ledgers_builds_missing_journal_once() {
+        let (pool, dir) = pool_with_unjournaled_account("prepare").await;
+        assert_eq!(crate::store::prepare_ledgers(&pool).await.unwrap(), 1);
+        let (entries,): (i64,) =
+            sqlx::query_as("SELECT count(*) FROM Entry WHERE userId = 'u-restore'")
+                .fetch_one(&pool)
+                .await
+                .unwrap();
+        assert_eq!(entries, 1, "вводный остаток становится записью журнала");
+        let mut probe = pool.acquire().await.unwrap();
+        let integrity = finflow_core::ledger_integrity(&mut probe, None)
+            .await
+            .unwrap();
+        drop(probe);
+        assert!(integrity.mismatches.is_empty());
+        assert_eq!(crate::store::prepare_ledgers(&pool).await.unwrap(), 0);
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    /// Копия, снятая до постройки журнала, не должна обнулять остатки при восстановлении.
+    #[tokio::test]
+    async fn restore_of_copy_without_journal_keeps_balances() {
+        let (pool, dir) = pool_with_unjournaled_account("restore").await;
+        let store = BackupStore::new(&dir, "0.1.0-test");
+        let entry = store.create_inner(&pool, "manual").await.unwrap();
+        let file = store.read_file(&entry.id).await.unwrap();
+        for table in ["LedgerAccount", "Entry", "Posting"] {
+            assert!(
+                file["tables"][table]
+                    .as_array()
+                    .unwrap()
+                    .iter()
+                    .all(|row| { row["userId"].as_str() != Some("u-restore") && table != "Entry" }),
+                "в копии нет журнала пользователя: {table}"
+            );
+        }
+        let admin = crate::auth::find_user(&pool, "u-restore")
+            .await
+            .unwrap()
+            .unwrap();
+        store
+            .restore(&pool, &entry.id, &admin, "keep")
+            .await
+            .unwrap();
+        let (balance, entries): (f64, i64) = sqlx::query_as(
+            "SELECT a.balance, (SELECT count(*) FROM Entry e WHERE e.userId = a.userId)
+             FROM Account a WHERE a.id = 'a-restore'",
+        )
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+        assert_eq!(balance, 1250.5, "остаток счёта переживает восстановление");
+        assert!(entries > 0, "журнал построен при восстановлении");
+        let mut probe = pool.acquire().await.unwrap();
+        let integrity = finflow_core::ledger_integrity(&mut probe, None)
+            .await
+            .unwrap();
+        assert!(integrity.mismatches.is_empty());
+        assert_eq!(integrity.unbalanced_entries, 0);
+        let _ = std::fs::remove_dir_all(dir);
     }
 
     /// Контрольная строка из прежней реализации (`canonicalJson` на JavaScript).

@@ -80,6 +80,7 @@ async fn migrate(cfg: &Config) -> Result<(), Box<dyn std::error::Error>> {
         std::fs::create_dir_all(parent)?;
     }
     let (_pool, report) = finflow_core::open_and_migrate(&path).await?;
+    let prepared = finflow_app::store::prepare_ledgers(&_pool).await?;
     println!("База: {}", path.display());
     println!("Применено миграций: {}", report.applied.len());
     for name in &report.applied {
@@ -88,6 +89,13 @@ async fn migrate(cfg: &Config) -> Result<(), Box<dyn std::error::Error>> {
     println!("Распознано по журналу Prisma: {}", report.adopted.len());
     for name in &report.adopted {
         println!("  = {name}");
+    }
+    println!("Журнал построен для пользователей: {prepared}");
+    if report.legacy_adopted {
+        println!(
+            "Принята база старого формата без журнала миграций: исходная схема совпала, миграция {} не выполнялась",
+            finflow_core::BASELINE_MIGRATION
+        );
     }
     Ok(())
 }
@@ -204,19 +212,59 @@ async fn healthcheck(cfg: &Config) -> Result<(), Box<dyn std::error::Error>> {
     }
 }
 
+/// Проверяет целостность журнала перед запуском сервера (`docs/01-architecture.md`, раздел 10).
+/// Записи, не сходящиеся в ноль, прерывают запуск: сервер не стартует, база не меняется,
+/// а в stderr попадает количество и подсказка запустить `finflow-server check`.
+/// Расхождения остатков счетов с журналом запуск не блокируют — только строка в stderr:
+/// они исправляются пересчётом при работе.
+async fn verify_ledger_integrity(pool: &sqlx::SqlitePool) -> Result<(), String> {
+    let mut conn = pool.acquire().await.map_err(|e| e.to_string())?;
+    let integrity = finflow_core::ledger_integrity(&mut conn, None)
+        .await
+        .map_err(|e| e.to_string())?;
+    if integrity.unbalanced_entries > 0 {
+        return Err(format!(
+            "Журнал проводок не сходится: записей с несходящейся суммой: {}. \
+             Сервер не запущен, база не изменена. Выполните «finflow-server check» \
+             и при необходимости восстановите базу из копии.",
+            integrity.unbalanced_entries
+        ));
+    }
+    if !integrity.mismatches.is_empty() {
+        eprintln!(
+            "Счетов с расхождением остатка с журналом: {} (исправляется пересчётом при работе)",
+            integrity.mismatches.len()
+        );
+    }
+    Ok(())
+}
+
 async fn serve(cfg: Config) -> Result<(), Box<dyn std::error::Error>> {
     let path = database_path(&cfg)?;
     if let Some(parent) = path.parent() {
         std::fs::create_dir_all(parent)?;
     }
-    // Запуск: конфигурация → миграции → слушатель
+    // Запуск: конфигурация → миграции → журналы → целостность → планировщик → слушатель
     let (pool, report) = finflow_core::open_and_migrate(&path).await?;
     eprintln!(
-        "База: {} (применено миграций: {}, распознано Prisma: {})",
+        "База: {} (применено миграций: {}, распознано Prisma: {}{})",
         path.display(),
         report.applied.len(),
-        report.adopted.len()
+        report.adopted.len(),
+        if report.legacy_adopted {
+            "; принята база старого формата без журнала миграций"
+        } else {
+            ""
+        }
     );
+    // Журнал строится до планировщика: иначе первая копия может быть снята с базы без журнала
+    let prepared = finflow_app::store::prepare_ledgers(&pool).await?;
+    if prepared > 0 {
+        eprintln!("Журнал построен для пользователей: {prepared}");
+    }
+    // Несходящиеся записи журнала не дают серверу подняться: `?` вернёт ошибку,
+    // `main` напечатает её в stderr и выйдет с кодом 1, ничего в базе не меняя
+    verify_ledger_integrity(&pool).await?;
     // Резервные копии: `<DATA_DIR>/backups/app`; планировщик — внутри процесса сервера
     let backups =
         finflow_app::backups::BackupStore::new(cfg.data_dir.clone(), env!("CARGO_PKG_VERSION"));
@@ -1877,5 +1925,51 @@ mod tests {
             .unwrap();
         assert!(String::from_utf8_lossy(&bytes).contains("finflow-index"));
         let _ = std::fs::remove_dir_all(dir);
+    }
+
+    // ─── Проверка целостности при запуске ───
+
+    #[tokio::test]
+    async fn integrity_check_passes_on_healthy_base_and_blocks_on_unbalanced_ledger() {
+        let dir = temp_dir("server-integrity");
+        std::fs::create_dir_all(&dir).unwrap();
+        let (pool, _) = finflow_core::open_and_migrate(&dir.join("t.db"))
+            .await
+            .unwrap();
+
+        // Пустая база после миграций: проверка проходит
+        verify_ledger_integrity(&pool).await.unwrap();
+
+        // Администратор со счётом и одной операцией: журнал сходится, проверка снова проходит
+        let app = App::new(
+            Ctx::new(pool.clone()),
+            false,
+            finflow_app::backups::BackupStore::new(&dir, "0.1.0-test"),
+        );
+        let (_router, _cookie, _account, transaction) = admin_with_data(&app).await;
+        verify_ledger_integrity(&pool).await.unwrap();
+
+        // Расхождение остатка счёта с журналом запуск не блокирует
+        sqlx::query("UPDATE Account SET balance = 999")
+            .execute(&pool)
+            .await
+            .unwrap();
+        verify_ledger_integrity(&pool).await.unwrap();
+
+        // Несходящаяся запись журнала (проводка операции больше не бьётся с парной) — отказ
+        sqlx::query(
+            "UPDATE Posting SET amountMinor = amountMinor + 100 \
+             WHERE entryId = (SELECT id FROM Entry WHERE transactionId = ?) AND amountMinor < 0",
+        )
+        .bind(&transaction)
+        .execute(&pool)
+        .await
+        .unwrap();
+        let error = verify_ledger_integrity(&pool).await.unwrap_err();
+        assert!(
+            error.contains("записей с несходящейся суммой: 1"),
+            "{error}"
+        );
+        assert!(error.contains("finflow-server check"), "{error}");
     }
 }

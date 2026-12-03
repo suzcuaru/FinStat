@@ -131,36 +131,59 @@ pub(crate) fn ledger(error: finflow_core::LedgerError) -> AppError {
 }
 
 /// Строит журнал пользователя, если у него есть счета и категории, но ещё нет плана счетов.
-pub async fn ensure_ledger(pool: &sqlx::SqlitePool, user_id: &str) -> Result<(), AppError> {
+/// Возвращает, построен ли журнал.
+pub async fn ensure_ledger(pool: &sqlx::SqlitePool, user_id: &str) -> Result<bool, AppError> {
+    let mut tx = pool.begin().await.map_err(db)?;
+    let built = ensure_ledger_tx(&mut tx, user_id).await?;
+    tx.commit().await.map_err(db)?;
+    Ok(built)
+}
+
+/// То же внутри готовой транзакции (восстановление копии).
+pub async fn ensure_ledger_tx(tx: &mut SqliteConnection, user_id: &str) -> Result<bool, AppError> {
     let (accounts,): (i64,) = sqlx::query_as("SELECT count(*) FROM Account WHERE userId = ?")
         .bind(user_id)
-        .fetch_one(pool)
+        .fetch_one(&mut *tx)
         .await
         .map_err(db)?;
     let (categories,): (i64,) = sqlx::query_as("SELECT count(*) FROM Category WHERE userId = ?")
         .bind(user_id)
-        .fetch_one(pool)
+        .fetch_one(&mut *tx)
         .await
         .map_err(db)?;
     let (ledger_accounts,): (i64,) = sqlx::query_as(
         "SELECT count(*) FROM LedgerAccount WHERE userId = ? AND ownerType != 'system'",
     )
     .bind(user_id)
-    .fetch_one(pool)
+    .fetch_one(&mut *tx)
     .await
     .map_err(db)?;
     if accounts + categories == 0 || ledger_accounts >= accounts + categories {
-        return Ok(());
+        return Ok(false);
     }
-    let mut tx = pool.begin().await.map_err(db)?;
-    finflow_core::ensure_system_ledger_accounts(&mut tx)
+    finflow_core::ensure_system_ledger_accounts(tx)
         .await
         .map_err(ledger)?;
-    finflow_core::rebuild_ledger(&mut tx, user_id)
+    finflow_core::rebuild_ledger(tx, user_id)
         .await
         .map_err(ledger)?;
-    tx.commit().await.map_err(db)?;
-    Ok(())
+    Ok(true)
+}
+
+/// Готовит журнал всем пользователям сразу после миграций, чтобы база была согласована
+/// до первой загрузки данных и до первой резервной копии. Возвращает число построенных журналов.
+pub async fn prepare_ledgers(pool: &sqlx::SqlitePool) -> Result<usize, AppError> {
+    let users: Vec<(String,)> = sqlx::query_as("SELECT id FROM User ORDER BY id")
+        .fetch_all(pool)
+        .await
+        .map_err(db)?;
+    let mut built = 0;
+    for (id,) in users {
+        if ensure_ledger(pool, &id).await? {
+            built += 1;
+        }
+    }
+    Ok(built)
 }
 
 fn iso(row: &SqliteRow, column: &str) -> Value {

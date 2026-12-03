@@ -5,12 +5,15 @@ use std::time::Duration;
 
 use sha2::{Digest, Sha256};
 use sqlx::sqlite::{SqliteConnectOptions, SqliteJournalMode, SqlitePoolOptions, SqliteSynchronous};
-use sqlx::{Row, SqlitePool};
+use sqlx::{Connection, Row, SqliteConnection, SqlitePool};
+
+/// Исходная миграция прежнего приложения: схему, которую она создаёт, имеет база старого формата.
+pub const BASELINE_MIGRATION: &str = "20261124000000_baseline";
 
 /// Миграции в порядке применения. Первые четыре — прежние, без изменений; далее — новые.
 const MIGRATIONS: &[(&str, &str)] = &[
     (
-        "20261124000000_baseline",
+        BASELINE_MIGRATION,
         include_str!("../../../migrations/20261124000000_baseline/migration.sql"),
     ),
     (
@@ -38,6 +41,8 @@ pub enum DbError {
     Sqlite(#[from] sqlx::Error),
     #[error("Миграция {name} уже применена в другом виде: контрольная сумма не совпадает")]
     ChecksumMismatch { name: String },
+    #[error("База старого формата не совпадает с исходной схемой: {0}. Миграции не применялись")]
+    LegacySchema(String),
     #[error("Ошибка ввода-вывода: {0}")]
     Io(#[from] std::io::Error),
 }
@@ -73,6 +78,9 @@ pub struct MigrationReport {
     pub applied: Vec<String>,
     /// Миграции, признанные применёнными по журналу Prisma.
     pub adopted: Vec<String>,
+    /// База старого формата без журнала миграций: исходная схема совпала с базовой миграцией,
+    /// и та признана применённой без выполнения.
+    pub legacy_adopted: bool,
 }
 
 fn checksum(sql: &str) -> String {
@@ -83,7 +91,8 @@ fn checksum(sql: &str) -> String {
 /// Применяет миграции, которых нет в `_finflow_migrations`.
 ///
 /// Прежняя база мигрировалась Prisma: если в `_prisma_migrations` миграция отмечена как завершённая,
-/// она вносится в журнал без повторного выполнения.
+/// она вносится в журнал без повторного выполнения. База старого формата без журналов принимается,
+/// если её исходная схема совпадает с базовой миграцией (`legacy_schema_matches`).
 pub async fn migrate(pool: &SqlitePool) -> Result<MigrationReport, DbError> {
     sqlx::query(
         "CREATE TABLE IF NOT EXISTS _finflow_migrations (
@@ -94,8 +103,6 @@ pub async fn migrate(pool: &SqlitePool) -> Result<MigrationReport, DbError> {
     )
     .execute(pool)
     .await?;
-
-    let mut report = MigrationReport::default();
 
     let prisma_rows: Vec<(String, String)> = sqlx::query(
         "SELECT migration_name, checksum FROM _prisma_migrations \
@@ -108,13 +115,25 @@ pub async fn migrate(pool: &SqlitePool) -> Result<MigrationReport, DbError> {
     .map(|row| (row.get(0), row.get::<String, _>(1)))
     .collect();
 
-    let recorded: Vec<(String, String)> =
+    let mut recorded: Vec<(String, String)> =
         sqlx::query("SELECT name, checksum FROM _finflow_migrations ORDER BY name")
             .fetch_all(pool)
             .await?
             .into_iter()
             .map(|row| (row.get(0), row.get(1)))
             .collect();
+
+    let mut report = MigrationReport::default();
+
+    // База старого формата без журнала миграций: есть таблицы прежнего приложения, но нет ни одного журнала.
+    // Базовую миграцию выполнять нельзя — таблицы уже есть; её вносят в журнал, если исходная схема совпала.
+    if recorded.is_empty() && prisma_rows.is_empty() && legacy_schema_matches(pool).await? {
+        let (name, sql) = MIGRATIONS[0];
+        let sum = checksum(sql);
+        record(pool, name, &sum).await?;
+        recorded.push((name.to_owned(), sum));
+        report.legacy_adopted = true;
+    }
 
     for (name, sql) in MIGRATIONS {
         let sum = checksum(sql);
@@ -140,6 +159,61 @@ pub async fn migrate(pool: &SqlitePool) -> Result<MigrationReport, DbError> {
     }
 
     Ok(report)
+}
+
+/// База старого формата без журнала миграций — например, созданная `prisma db push`: таблицы прежнего
+/// приложения есть, журналов нет. Прежняя реализация (`legacy/deploy/entrypoint.sh`) в этом случае
+/// считала базовую миграцию применённой. Здесь схема сначала сверяется со схемой, которую создаёт
+/// базовая миграция (та выполняется в памяти): каждая таблица и каждый столбец должны быть в базе.
+///
+/// `false` — таблиц прежнего приложения нет (новая база), `true` — совпало. Расхождение — ошибка
+/// с перечнем недостающего; база к этому моменту не изменена.
+async fn legacy_schema_matches(pool: &SqlitePool) -> Result<bool, DbError> {
+    let mut memory = SqliteConnection::connect("sqlite::memory:").await?;
+    sqlx::raw_sql(MIGRATIONS[0].1).execute(&mut memory).await?;
+    let tables: Vec<String> =
+        sqlx::query("SELECT name FROM sqlite_master WHERE type = 'table' ORDER BY name")
+            .fetch_all(&mut memory)
+            .await?
+            .into_iter()
+            .map(|row| row.get(0))
+            .collect();
+
+    let mut present = 0;
+    let mut missing = Vec::new();
+    for table in &tables {
+        let columns: Vec<String> = sqlx::query("SELECT name FROM pragma_table_info(?)")
+            .bind(table)
+            .fetch_all(pool)
+            .await?
+            .into_iter()
+            .map(|row| row.get(0))
+            .collect();
+        if columns.is_empty() {
+            missing.push(format!("таблица {table}"));
+            continue;
+        }
+        present += 1;
+        let expected: Vec<String> = sqlx::query("SELECT name FROM pragma_table_info(?)")
+            .bind(table)
+            .fetch_all(&mut memory)
+            .await?
+            .into_iter()
+            .map(|row| row.get(0))
+            .collect();
+        for column in expected {
+            if !columns.contains(&column) {
+                missing.push(format!("столбец {table}.{column}"));
+            }
+        }
+    }
+    if present == 0 {
+        return Ok(false);
+    }
+    if missing.is_empty() {
+        return Ok(true);
+    }
+    Err(DbError::LegacySchema(missing.join(", ")))
 }
 
 async fn record(pool: &SqlitePool, name: &str, sum: &str) -> Result<(), DbError> {
@@ -260,6 +334,69 @@ mod tests {
             .unwrap()
             .get(0);
         assert_eq!(users, 0);
+        cleanup(&path);
+    }
+
+    #[tokio::test]
+    async fn legacy_database_without_journal_is_adopted() {
+        let path = temp_db("legacy");
+        let pool = connect(&path).await.unwrap();
+        // База прежнего приложения без журнала миграций: только исходная схема
+        sqlx::raw_sql(MIGRATIONS[0].1).execute(&pool).await.unwrap();
+        let report = migrate(&pool).await.unwrap();
+        assert!(report.legacy_adopted);
+        assert!(report.adopted.is_empty());
+        assert_eq!(report.applied.len(), MIGRATIONS.len() - 1);
+        let entries: i64 = sqlx::query(
+            "SELECT count(*) FROM sqlite_master WHERE type = 'table' AND name = 'Entry'",
+        )
+        .fetch_one(&pool)
+        .await
+        .unwrap()
+        .get(0);
+        assert_eq!(entries, 1);
+        // Повторный запуск ничего не применяет и базу не считает старым форматом
+        let again = migrate(&pool).await.unwrap();
+        assert!(!again.legacy_adopted);
+        assert!(again.applied.is_empty() && again.adopted.is_empty());
+        cleanup(&path);
+    }
+
+    #[tokio::test]
+    async fn legacy_database_with_other_schema_is_rejected() {
+        let path = temp_db("legacy-other");
+        let pool = connect(&path).await.unwrap();
+        // Таблицы прежнего приложения есть, но схема другая; журналов нет
+        sqlx::raw_sql(
+            "CREATE TABLE Account (id TEXT PRIMARY KEY);
+             CREATE TABLE \"Transaction\" (id TEXT PRIMARY KEY);",
+        )
+        .execute(&pool)
+        .await
+        .unwrap();
+        let error = migrate(&pool).await.unwrap_err();
+        let text = error.to_string();
+        assert!(
+            text.starts_with("База старого формата не совпадает с исходной схемой"),
+            "{text}"
+        );
+        assert!(text.contains("таблица Auth"), "{text}");
+        assert!(text.contains("столбец Account.name"), "{text}");
+        // Ничего не применено и в журнал ничего не записано
+        let recorded: i64 = sqlx::query("SELECT count(*) FROM _finflow_migrations")
+            .fetch_one(&pool)
+            .await
+            .unwrap()
+            .get(0);
+        assert_eq!(recorded, 0);
+        let entries: i64 = sqlx::query(
+            "SELECT count(*) FROM sqlite_master WHERE type = 'table' AND name = 'Entry'",
+        )
+        .fetch_one(&pool)
+        .await
+        .unwrap()
+        .get(0);
+        assert_eq!(entries, 0);
         cleanup(&path);
     }
 
