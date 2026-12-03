@@ -231,10 +231,12 @@ async fn verify_ledger_integrity(pool: &sqlx::SqlitePool) -> Result<(), String> 
         ));
     }
     if !integrity.mismatches.is_empty() {
-        eprintln!(
-            "Счетов с расхождением остатка с журналом: {} (исправляется пересчётом при работе)",
+        return Err(format!(
+            "Остатки счетов не совпадают с журналом: счетов с расхождением: {}. \
+             Сервер не запущен, база не изменена. Выполните «finflow-server check» \
+             и при необходимости восстановите базу из копии.",
             integrity.mismatches.len()
-        );
+        ));
     }
     Ok(())
 }
@@ -1949,12 +1951,14 @@ mod tests {
         let (_router, _cookie, _account, transaction) = admin_with_data(&app).await;
         verify_ledger_integrity(&pool).await.unwrap();
 
-        // Расхождение остатка счёта с журналом запуск не блокирует
+        // Расхождение остатка счёта с журналом — отказ (решение владельца 03.12.2026)
         sqlx::query("UPDATE Account SET balance = 999")
             .execute(&pool)
             .await
             .unwrap();
-        verify_ledger_integrity(&pool).await.unwrap();
+        let error = verify_ledger_integrity(&pool).await.unwrap_err();
+        assert!(error.contains("счетов с расхождением: 1"), "{error}");
+        assert!(error.contains("finflow-server check"), "{error}");
 
         // Несходящаяся запись журнала (проводка операции больше не бьётся с парной) — отказ
         sqlx::query(
