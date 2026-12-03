@@ -119,6 +119,11 @@ function getCategoryIcon(iconName: string): React.ComponentType<{ className?: st
   return CATEGORY_ICON_MAP[iconName] || null
 }
 
+/** Data URL пользовательской иконки — имя с префиксом `custom:` (как в settings-tab.tsx) */
+function getCustomIconDataUrl(iconName: string): string | null {
+  return iconName.startsWith('custom:') ? iconName.slice('custom:'.length) : null
+}
+
 /* ------------------------------------------------------------------ */
 /*  Animation variants                                                  */
 /* ------------------------------------------------------------------ */
@@ -1450,7 +1455,8 @@ export function DashboardTab() {
                   const catName = getCategoryName(categories, txn.categoryId)
                   const catColor = getCategoryColor(categories, txn.categoryId)
                   const catIconName = getCategoryIconName(categories, txn.categoryId)
-                  const CatIcon = getCategoryIcon(catIconName)
+                  const customIconDataUrl = getCustomIconDataUrl(catIconName)
+                  const CatIcon = customIconDataUrl ? null : getCategoryIcon(catIconName)
                   const { display: amountDisplay, colorClass } = formatTransactionAmount(txn.type, txn.amount)
                   const dateStr = new Date(txn.date).toLocaleDateString('ru-RU', {
                     day: 'numeric',
@@ -1467,7 +1473,13 @@ export function DashboardTab() {
                         className="flex size-8 shrink-0 items-center justify-center rounded-lg text-xs"
                         style={{ backgroundColor: `${catColor}18` }}
                       >
-                        {CatIcon ? (
+                        {customIconDataUrl ? (
+                          <img
+                            src={customIconDataUrl}
+                            alt=""
+                            className="size-4 object-contain"
+                          />
+                        ) : CatIcon ? (
                           <CatIcon className="size-4" style={{ color: catColor }} />
                         ) : (
                           <span

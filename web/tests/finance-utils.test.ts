@@ -12,13 +12,15 @@ import {
   getCategoryIconName,
   getCategoryName,
   getCategoryTotals,
+  getCreatedCount,
   getMonthlyData,
   getMonthlyExpenses,
   getMonthlyIncome,
+  getRecurringList,
   getTotalBalance,
   getTransactionSign,
 } from '../src/lib/finance/utils';
-import type { Account, Category, Transaction } from '../src/lib/finance/types';
+import type { Account, Category, RecurringTransaction, Transaction } from '../src/lib/finance/types';
 
 /* ------------------------------------------------------------------ */
 /*  Fixtures                                                           */
@@ -312,5 +314,43 @@ describe('export', () => {
     expect(lines[0]).toBe('Дата;Тип;Категория;Счёт;Описание;Сумма');
     expect(lines[1]).toBe('05.03.2026;Расход;Еда;Карта;;100');
     expect(lines[2]).toBe('06.03.2026;Перевод;Еда;Карта;Себе;100');
+  });
+});
+
+describe('action response fields', () => {
+  // W1 (agent-ctx/D0-DOCS-CONTRACT.md, раздел 11): разбор полей ответов действий
+  // по docs/04-api-contract.md, а не по тому, что клиент читал по недосмотру.
+
+  test('getCreatedCount reads createdCount from the generateRecurring response', () => {
+    expect(getCreatedCount({ createdCount: 3 })).toBe(3);
+  });
+
+  test('getCreatedCount ignores the count field that the server never sends', () => {
+    // Регрессия W1: раньше клиент читал count и тост «Повторяющиеся транзакции» не показывался
+    expect(getCreatedCount({ count: 5 })).toBe(0);
+  });
+
+  test('getCreatedCount falls back to 0 for missing or invalid values', () => {
+    expect(getCreatedCount({})).toBe(0);
+    expect(getCreatedCount({ createdCount: 0 })).toBe(0);
+    expect(getCreatedCount({ createdCount: -1 })).toBe(0);
+    expect(getCreatedCount({ createdCount: '2' })).toBe(0);
+    expect(getCreatedCount(null)).toBe(0);
+    expect(getCreatedCount(undefined)).toBe(0);
+    expect(getCreatedCount('3')).toBe(0);
+  });
+
+  test('getRecurringList reads the recurring field of the data payload', () => {
+    const recurring = [{ id: 'rt-1' } as RecurringTransaction];
+    expect(getRecurringList({ recurring })).toEqual(recurring);
+  });
+
+  test('getRecurringList falls back to an empty list for missing or invalid values', () => {
+    expect(getRecurringList({})).toEqual([]);
+    expect(getRecurringList({ recurring: 'nope' })).toEqual([]);
+    // recurringTransactions в ответах сервера нет — это поле тела запроса importData
+    expect(getRecurringList({ recurringTransactions: [{ id: 'rt-1' }] })).toEqual([]);
+    expect(getRecurringList(null)).toEqual([]);
+    expect(getRecurringList(undefined)).toEqual([]);
   });
 });

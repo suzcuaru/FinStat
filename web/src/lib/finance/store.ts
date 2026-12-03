@@ -1,6 +1,7 @@
 import { create } from 'zustand';
 import { Account, Transaction, Category, Budget, Goal, RecurringTransaction, FinanceState, TransactionPeriod } from './types';
 import { apiGet, apiPost } from './api';
+import { getCreatedCount, getRecurringList } from './utils';
 
 /** Форма ответа /api/data для действий, возвращающих данные или сущности */
 interface DataResponse {
@@ -10,17 +11,12 @@ interface DataResponse {
   budgets?: Budget[];
   goals?: Goal[];
   recurring?: RecurringTransaction[];
-  recurringTransactions?: RecurringTransaction[];
   account?: Account;
   transaction?: Transaction;
   budget?: Budget;
   goal?: Goal;
   category?: Category;
-  count?: number;
-}
-
-function pickRecurring(data: DataResponse): RecurringTransaction[] {
-  return data.recurring || data.recurringTransactions || [];
+  createdCount?: number;
 }
 
 interface FinanceStore extends FinanceState {
@@ -50,7 +46,7 @@ export const useFinanceStore = create<FinanceStore>()((set, get) => ({
         categories: data.categories || [],
         budgets: data.budgets || [],
         goals: data.goals || [],
-        recurringTransactions: pickRecurring(data),
+        recurringTransactions: getRecurringList(data),
         isInitialized: true,
         isLoading: false,
       });
@@ -70,7 +66,7 @@ export const useFinanceStore = create<FinanceStore>()((set, get) => ({
           categories: data.categories || [],
           budgets: data.budgets || [],
           goals: data.goals || [],
-          recurringTransactions: pickRecurring(data),
+          recurringTransactions: getRecurringList(data),
           isInitialized: true,
           isLoading: false,
         });
@@ -180,7 +176,6 @@ export const useFinanceStore = create<FinanceStore>()((set, get) => ({
       const result = await apiPost<DataResponse>('updateTransaction', { id, ...data });
       set((state) => ({
         transactions: state.transactions.map((t) => (t.id === id && result.transaction ? { ...t, ...result.transaction } : t)),
-        accounts: result.accounts || state.accounts,
       }));
     } catch {
       // Optimistic local update (without balance adjustment for simplicity)
@@ -215,12 +210,9 @@ export const useFinanceStore = create<FinanceStore>()((set, get) => ({
       accounts: newAccounts,
     }));
 
+    // Сервер отвечает только `{ success: true }` — балансы уже пересчитаны локально
     try {
-      const result = await apiPost<DataResponse>('deleteTransaction', { id });
-      // Use server's account balances for accuracy
-      if (result.accounts) {
-        set({ accounts: result.accounts });
-      }
+      await apiPost('deleteTransaction', { id });
     } catch {
       // Optimistic update already applied
     }
@@ -377,11 +369,13 @@ export const useFinanceStore = create<FinanceStore>()((set, get) => ({
   generateRecurringTransactions: async (): Promise<number> => {
     try {
       const data = await apiPost<DataResponse>('generateRecurring');
-      if (data.count && data.count > 0) {
+      // Сервер отвечает `{ createdCount }` (docs/04-api-contract.md), не `count`
+      const createdCount = getCreatedCount(data);
+      if (createdCount > 0) {
         // Refresh all data to get the new transactions and updated accounts
         await get().initializeFromDB();
       }
-      return data.count || 0;
+      return createdCount;
     } catch {
       // Return 0 on failure
     }
@@ -390,15 +384,9 @@ export const useFinanceStore = create<FinanceStore>()((set, get) => ({
 
   importData: async (data) => {
     try {
-      const result = await apiPost<DataResponse>('importData', { ...data });
-      set({
-        accounts: result.accounts ?? get().accounts,
-        transactions: result.transactions ?? get().transactions,
-        categories: result.categories ?? get().categories,
-        budgets: result.budgets ?? get().budgets,
-        goals: result.goals ?? get().goals,
-        recurringTransactions: result.recurringTransactions ?? get().recurringTransactions,
-      });
+      // Сервер отвечает только `{ success, skipped }` — данные перечитываем из /api/data
+      await apiPost('importData', { ...data });
+      await get().initializeFromDB();
     } catch {
       // Fallback: local update
       set((state) => ({
@@ -421,7 +409,7 @@ export const useFinanceStore = create<FinanceStore>()((set, get) => ({
         categories: data.categories || [],
         budgets: data.budgets || [],
         goals: data.goals || [],
-        recurringTransactions: data.recurringTransactions || [],
+        recurringTransactions: getRecurringList(data),
       });
     } catch {
       // Cannot reset offline

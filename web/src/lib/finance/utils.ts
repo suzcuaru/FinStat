@@ -1,6 +1,27 @@
-import { Transaction, Account, Category, Budget, MonthlyData, CategoryTotal, AccountType } from './types';
+import { Transaction, Account, Category, Budget, MonthlyData, CategoryTotal, AccountType, RecurringTransaction } from './types';
 import { format, parseISO, startOfMonth, endOfMonth, eachMonthOfInterval, subMonths } from 'date-fns';
 import { ru } from 'date-fns/locale';
+
+/** Разбор полей ответов действий (`docs/04-api-contract.md`) */
+
+/**
+ * Число созданных операций из ответа действия `generateRecurring` —
+ * сервер отвечает `{ createdCount }` (не `count`).
+ */
+export function getCreatedCount(response: unknown): number {
+  if (typeof response !== 'object' || response === null) return 0;
+  const createdCount = (response as { createdCount?: unknown }).createdCount;
+  return typeof createdCount === 'number' && Number.isFinite(createdCount) && createdCount > 0
+    ? createdCount
+    : 0;
+}
+
+/** Регулярные платежи из ответа сервера — поле `recurring` (форма `GET /api/data`) */
+export function getRecurringList(response: unknown): RecurringTransaction[] {
+  if (typeof response !== 'object' || response === null) return [];
+  const recurring = (response as { recurring?: unknown }).recurring;
+  return Array.isArray(recurring) ? (recurring as RecurringTransaction[]) : [];
+}
 
 export function formatCurrency(amount: number, compact = false): string {
   if (compact && Math.abs(amount) >= 1000000) {

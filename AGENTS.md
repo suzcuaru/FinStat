@@ -41,7 +41,7 @@ FinFlow — персональный финансовый менеджер на 
 | Сервер | `crates/finflow-server` — axum (с R2) |
 | Десктоп и Android | `src-tauri/` (с R5) |
 | Контейнеры | `deploy/` (с R3) |
-| Скрипты | `scripts/` — `backup`, `test`, `build` |
+| Скрипты | `scripts/` — `backup`, `test`, `build`, `third-party` (`docs/THIRD-PARTY.md`, режим `--check`) |
 
 ## Главные технические правила
 
