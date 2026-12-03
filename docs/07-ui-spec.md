@@ -1,17 +1,22 @@
 # 07 — Спецификация интерфейса
 
 Назначение: полное описание интерфейса FinFlow «как есть» (по `legacy/`) и целевых изменений интерфейса —
-экраны, вкладки, диалоги, состояния, события `window`, настройки, правила вёрстки. Документ служит
-основанием для переноса интерфейса в `web/` (Vite) и для последующих правок без чтения всего кода.
+экраны, вкладки, диалоги, состояния, события `window`, настройки, правила вёрстки. Перенос интерфейса
+в `web/` (Vite) выполнен; документ служит основанием для последующих правок без чтения всего кода.
 
-Версия: 1
-Дата: 2026-12-01
-Статус: черновик
+Версия: 3
+Дата: 2026-12-03
+Статус: на проверке (сверен с кодом 03.12.2026; правки W1–W3 по разделу 11 контракта внесены 03.12.2026)
 
 Источники: `legacy/src/app/`, `legacy/src/components/`, `legacy/src/hooks/`, `legacy/src/lib/finance/`,
 `legacy/agent-setup/skills/finflow-ui-conventions/SKILL.md`, `legacy/agent-setup/skills/finflow-feature-dev/SKILL.md`.
-Разделы «как есть» снабжены ссылками на файлы в `legacy/`. Целевые решения помечены «новое решение»
-и берутся из контракта этапа (`agent-ctx/D0-DOCS-CONTRACT.md`, раздел 4 и раздел 7).
+Перенос интерфейса в `web/` выполнен (задача E этапа Д0): тот же код без изменения поведения живёт в
+`web/src/**`. Для последующих правок истина целевого состояния — `web/src/`; раскладка путей та же
+(`legacy/src/components/**` → `web/src/components/**`, `legacy/src/hooks` → `web/src/hooks`,
+`legacy/src/lib/finance` → `web/src/lib/finance`), кроме: `app/page.tsx` → `web/src/App.tsx`,
+`app/layout.tsx` → `web/src/main.tsx` + `web/index.html`. Ссылки ниже сохранены на `legacy/` как на
+источник «как есть». Разделы «как есть» снабжены ссылками на файлы в `legacy/`. Целевые решения
+помечены «новое решение» и берутся из контракта этапа (`agent-ctx/D0-DOCS-CONTRACT.md`, раздел 4 и раздел 7).
 Маршруты API и полный список действий — `docs/04-api-contract.md`; здесь перечислены только действия,
 которые вызывает интерфейс.
 
@@ -22,8 +27,9 @@
 ### 1.1. Одностраничное приложение без маршрутизатора
 
 - Приложение — одна страница без маршрутизатора. Корневой компонент `Home` в `legacy/src/app/page.tsx`
-  держит состояние `activeTab` типа `TabId` и переключает вкладки обычным `switch` в `renderTabContent()`
-  (`legacy/src/app/page.tsx`).
+  (в `web/` — корневой компонент `App` в `web/src/App.tsx`) держит состояние `activeTab` типа `TabId`
+  и переключает вкладки обычным `switch` в `renderTabContent()` (`legacy/src/app/page.tsx`,
+  `web/src/App.tsx`).
 - `TabId = 'dashboard' | 'transactions' | 'accounts' | 'analytics' | 'budgets' | 'rates' | 'settings'`
   объявлен в `legacy/src/components/finance/layout/app-layout.tsx`. Вкладка «Курсы валют» (`rates`)
   появляется в навигации только при `finflow-currency-enabled === 'true'` (хук `useNavItems`,
@@ -54,7 +60,10 @@
    «Загрузка данных...» с пульсирующей иконкой. Параллельно запускается разовая миграция настроек
    `migrateLocalStorageToDB()` (`legacy/src/lib/finance/settings-utils.ts`) и генерация повторяющихся
    транзакций `generateRecurringTransactions()`; если созданы новые операции, показывается toast
-   «Повторяющиеся транзакции» (`legacy/src/app/page.tsx`).
+   «Повторяющиеся транзакции» (`legacy/src/app/page.tsx`). В legacy замысел не работал: клиент читал
+   поле ответа `count`, сервер отдаёт `createdCount`; в `web/` исправлено правкой W1 (03.12.2026):
+   клиент читает `createdCount`, тост показывается и данные перечитываются
+   (раздел 7, пункт 15).
 5. **Онбординг.** Если `hydrated && isAuthenticated && !onboardingCompleted`, поверх раскладки
    открывается `OnboardingModal` — 5 шагов-слайдов с кнопками «Назад/Далее/Пропустить»; закрытие
    («Начать использование», пропуск или клик по фону) вызывает `completeOnboarding()` →
@@ -101,7 +110,9 @@
 `updateTransaction`, `deleteTransaction`, `addBudget`, `updateBudget`, `deleteBudget`, `addGoal`,
 `updateGoal`, `deleteGoal`, `addToGoal`, `addRecurringTransaction`, `updateRecurringTransaction`,
 `deleteRecurringTransaction`, `toggleRecurringTransaction`, `generateRecurringTransactions` (действие
-`generateRecurring`, возвращает число созданных операций), `importData`, `resetData`, `clearAllData`,
+`generateRecurring`; сервер возвращает `createdCount` — раньше клиент читал `count`, исправлено
+правкой W1, раздел 7, пункт 15), `importData` (сервер отвечает `{ success, skipped }` — после
+импорта клиент перечитывает данные, правка W1), `resetData`, `clearAllData`,
 `addCategory`, `updateCategory`, `deleteCategory`, `setTransactionPeriod`
 (`legacy/src/lib/finance/store.ts`).
 
@@ -169,7 +180,7 @@
 | `finflow-filter-account` | `{ accountId }` | `legacy/src/components/finance/accounts/accounts-tab.tsx` (клик по счёту) | `legacy/src/components/finance/transactions/transactions-tab.tsx` — устанавливает фильтр по счёту |
 | `finflow-session-expired` | — | `legacy/src/lib/finance/api.ts` (ответ 401), `legacy/src/lib/finance/auth-store.ts` (`logout`, `sessionExpired`) | `legacy/src/app/page.tsx` — очистка данных предыдущего пользователя в `useFinanceStore` и возврат на «Обзор» |
 | `finflow-maintenance` | `{ message }` | `legacy/src/lib/finance/api.ts` (ответ 503) | `legacy/src/app/page.tsx` — полноэкранная заглушка обслуживания |
-| `finflow-custom-icons-changed` | — | `saveCustomIcon` в `legacy/src/lib/finance/category-icon.tsx` | `CustomSvgIcon` в том же файле — перерисовка пользовательских иконок |
+| `finflow-custom-icons-changed` | — | `saveCustomIcon` в `legacy/src/lib/finance/category-icon.tsx` | `CustomSvgIcon` в том же файле — перерисовка пользовательских иконок; в `web/` события нет — иконки `custom:` хранятся в самой категории, отрисовка через локальный `CategoryIcon` в `settings-tab.tsx` и ветку `custom:` в `dashboard-tab.tsx` (правка W2) |
 
 Правило: вкладка, кладущая содержимое в строку состояния, обязана вернуть очистку (`content: null`)
 в `useEffect` при уходе со вкладки (`legacy/agent-setup/skills/finflow-feature-dev/SKILL.md`, раздел 3;
@@ -185,7 +196,7 @@
 |---|---|---|
 | `useHydrated` | `legacy/src/hooks/use-hydrated.ts` | `true` после первого кадра на клиенте; до этого вкладки показывают скелетоны |
 | `useIsMobile` | `legacy/src/hooks/use-mobile.ts` | `window.innerWidth < 768` (`MOBILE_BREAKPOINT`); переключение сайдбар/нижняя панель |
-| `useToast` | `legacy/src/hooks/use-toast.ts` | Очередь toast (лимит 1); рендер — `Toaster` в `layout.tsx` |
+| `useToast` | `legacy/src/hooks/use-toast.ts` | Очередь toast (лимит 1); рендер — `Toaster` в `layout.tsx` (в `web/` — в `web/src/main.tsx`) |
 
 ---
 
@@ -279,7 +290,8 @@
     `AddFundsDialog`, `DeleteGoalDialog` (`legacy/src/components/finance/goals/goal-dialog.tsx`;
     действия `addGoal`, `updateGoal`, `addToGoal`, `deleteGoal`).
   - «Последние транзакции» (5 записей, `formatTransactionAmount`) и «Норма сбережений»
-    (кольцевой индикатор, порты цвета 10 % / 30 %).
+    (кольцевой индикатор, порты цвета 10 % / 30 %). Иконка категории — Lucide-имя или
+    `custom:`-иконка (data URL из самой категории, `<img>`, правка W2; в legacy — `CategoryIcon`).
 - **Состояния:** до гидратации — `DashboardSkeleton` (скелетоны всех блоков).
 - **Мобильные отличия:** сетки перестраиваются (`sm:`, `lg:`); кнопка «Добавить» (средства цели)
   всегда видна на мобильных (`sm:hidden` на десктопе обратный).
@@ -377,13 +389,14 @@
 - **Компонент:** `CurrencyRatesTab` — `legacy/src/components/finance/currency/currency-rates-tab.tsx`.
 - **Данные:** `fetch('/api/currency?indicators=true')` — курсы, `source: 'cbr' | 'fallback'`,
   показатели ЦБ; история — `fetch('/api/currency?history=true&currency=...&days=30...')`.
-  Запросы идут напрямую через `fetch`, не через `apiPost` (маршрут не требует сессии — не проверено,
-  см. раздел 9).
+  Запросы идут напрямую через `fetch`, не через `apiPost` (в `web/` — с префиксом `API_BASE_URL`,
+  раздел 8.2; маршрут не требует сессии — не проверено, см. раздел 9).
 - **Блоки:** карточки курсов (USD, EUR, CNY) с изменением; «Показатели ЦБ РФ» (ключевая ставка и др.);
-  график с вкладками «Курс / Ключевая ставка / RUONIA» (история за 30 дней, цвет по вкладке);
+  график с вкладками «Валюты / Ставка / RUONIA» (история за 30 дней, цвет по вкладке);
   блок «Источники данных» (ЦБ РФ, cbr.ru/DailyInfoWebServ).
-- **Состояния:** загрузка — `RatesSkeleton`; ошибка и нет данных — `OfflineState` с кнопкой «Повторить»;
-  автоматическое обновление каждые 10 минут; при `source === 'fallback'` показывается предупреждение.
+- **Состояния:** загрузка — `RatesSkeleton`; ошибка и нет данных — `OfflineState` с кнопкой
+  «Повторить попытку»; автоматическое обновление каждые 10 минут; при `source === 'fallback'`
+  показывается предупреждение.
 
 ### 2.9. Настройки
 
@@ -491,7 +504,7 @@
 | `AnimatedCounter` | `legacy/src/components/finance/ui/animated-counter.tsx` | Анимированный счётчик сумм (ease-out cubic, 1500 мс, формат `formatCurrency`) |
 | `NotificationBell` | `legacy/src/components/finance/ui/notification-bell.tsx` | Колокол уведомлений в шапке (раздел 6) |
 | `PeriodSelector` | `legacy/src/components/finance/ui/period-selector.tsx` | Календарь выбора даты (`mode: 'single' | 'range'`, пресеты «Сегодня/Эта неделя/Этот месяц…», русские названия, неделя с понедельника) |
-| `ScrollIndicator` | `legacy/src/components/finance/ui/scroll-indicator.tsx` | Индикаторы прокрутки; из интерфейса не используется (см. раздел 7) |
+| `ScrollIndicator` | `legacy/src/components/finance/ui/scroll-indicator.tsx` | Индикаторы прокрутки; из интерфейса не используется (см. раздел 7); в `web/` не переносится |
 
 ### 3.2. Диалоги приложения
 
@@ -553,7 +566,11 @@ form, sheet, sidebar, sonner и т. д.) интерфейсом не импор�
 - Графики — Recharts напрямую (`AreaChart`, `BarChart`, `PieChart` внутри `DonutChart`), анимации —
   framer-motion (`motion`, `AnimatePresence`), иконки — `lucide-react`, иконки категорий —
   `legacy/src/lib/finance/category-icon.tsx` (`CategoryIcon`, поддержка `custom:` иконок в
-  `localStorage`, ключ `finflow-custom-icons`).
+  `localStorage`, ключ `finflow-custom-icons`). В `web/` этого файла нет: `custom:`-иконка — data URL
+  в самой категории; отрисовка — локальный `CategoryIcon` в
+  `web/src/components/finance/settings/settings-tab.tsx` и ветка `custom:` в
+  `web/src/components/finance/dashboard/dashboard-tab.tsx` (правка W2, как в legacy); событие
+  `finflow-custom-icons-changed` и ключ `finflow-custom-icons` не переносятся.
 
 ---
 
@@ -573,7 +590,9 @@ form, sheet, sidebar, sonner и т. д.) интерфейсом не импор�
 - Настройки, не проходящие через `persistSetting`: тема (`theme` — ключ `next-themes` без префикса),
   вид списка счетов (`finflow-accounts-view`), состояние чата AI (`finflow-ai-chat-messages`,
   `finflow-ai-chat-pdfs` — файл `legacy/src/components/finance/ai/ai-tab.tsx`, из навигации недоступен),
-  пользовательские иконки (`finflow-custom-icons`).
+  пользовательские иконки (`finflow-custom-icons`). Ключи `finflow-ai-chat-*` и `finflow-custom-icons`
+  существуют только в legacy: в `web/` вкладка AI и модуль `category-icon.tsx` не перенесены
+  (раздел 8.1).
 - Серверные настройки вне таблицы `Setting`: флаги сессии из `getAuth` (`aiEnabled`, `transactionPeriod`,
   `aiProviders`, `activeAiProvider`, `onboardingCompleted`, `userName`) и настройки копий
   (`getBackupSettings` / `setBackupSettings`) — `legacy/src/lib/finance/auth-store.ts`,
@@ -608,8 +627,8 @@ form, sheet, sidebar, sonner и т. д.) интерфейсом не импор�
 | `finflow-display-showAccountType` и ещё 4 (`display-showAccountColor`, `display-groupTransactionsByDate`, `display-showTransactionCategory`, `display-showBudgetProgress`) | `display-…` | `'true'` | Настройки отображения списков | только `settings-tab.tsx` (не применяются во вкладках) |
 | `finflow-accounts-view` | нет (только localStorage) | `'list'` (`'card' | 'list'`) | Вид списка счетов | `accounts-tab.tsx` |
 | `finflow-settings-migrated` | нет | `'true'` после миграции | Флаг разовой миграции | `settings-utils.ts` |
-| `finflow-custom-icons` | нет | `{}` | Пользовательские SVG-иконки категорий | `category-icon.tsx` |
-| `finflow-ai-chat-messages`, `finflow-ai-chat-pdfs` | нет | — | История чата AI и PDF-архивы | `ai-tab.tsx` (вкладка недоступна из навигации) |
+| `finflow-custom-icons` | нет | `{}` | Пользовательские SVG-иконки категорий | `category-icon.tsx`; в `web/` ключа нет |
+| `finflow-ai-chat-messages`, `finflow-ai-chat-pdfs` | нет | — | История чата AI и PDF-архивы | `ai-tab.tsx` (вкладка недоступна из навигации); в `web/` ключей нет |
 | `theme` | нет | `'system'` | Тема (`next-themes`) | провайдер темы |
 
 ### 4.3. Деление на локальные и синхронизируемые («новое решение», контракт раздел 4.3)
@@ -653,9 +672,10 @@ inline-переменные на `document.documentElement` (`applyAccentColor` 
 Служебные классы и приёмы из `legacy/src/app/globals.css`: `sidebar-gradient`, `logo-glow`,
 `sidebar-nav-item`, `status-bar-glass`, `glass-card`, `glass-card-dark` (экран входа),
 `mobile-tab-press`, `pb-safe`, `budget-stripe-danger`, `budget-over-limit`, `animate-bell-shake`,
-`animate-pulse-ring`, `insight-icon-pulse`, `chart-pattern-overlay`, `area-pulse-stop`,
-`custom-scrollbar-list`; скроллбары нативно скрыты (`scrollbar-width: none`), прокрутка — через
-`OverlayScrollContainer`.
+`animate-pulse-ring`, `insight-icon-pulse`, `chart-pattern-overlay`, `area-pulse-stop`;
+скроллбары нативно скрыты (`scrollbar-width: none`), прокрутка — через `OverlayScrollContainer`.
+(Класс `custom-scrollbar-list`, встречающийся в разметке списков копий и категорий, в `globals.css`
+не определён ни в legacy, ни в `web/` — см. отчёт задачи V2.)
 
 ### 5.3. Запрещённое
 
@@ -691,8 +711,12 @@ inline-переменные на `document.documentElement` (`applyAccentColor` 
   (`FONT_FAMILY_OPTIONS`, `GOOGLE_FONT_URLS`).
 - Размер шрифта (`finflow-font-size`, px на `html`) и масштаб (`finflow-ui-scale`, `zoom`) меняются
   глобально — поэтому запрет фиксированных размеров в px.
-- В целевой сборке `next/font/google` убирается: шрифты подключаются локальными файлами или
-  `fontsource`, метаданные `layout.tsx` переезжают в `index.html` (контракт, раздел 7) — «новое решение».
+- В `web/` выполнено (контракт, раздел 7) — «новое решение»: `next/font/google` убран, Geist и
+  Geist Mono подключены локальными файлами (`web/src/fonts.css`, `web/src/fonts/*.woff2`, OFL;
+  имена CSS-переменных `--font-geist-sans` / `--font-geist-mono` сохранены, покрытие — только
+  латиница, как у `next/font` с `subsets: ["latin"]`), метаданные переезжают в `web/index.html`.
+  Google-шрифты выбора пользователя по-прежнему подключаются динамической ссылкой (`loadGoogleFont`),
+  `fontsource` не используется.
 
 ### 5.6. Акцентный цвет
 
@@ -760,35 +784,46 @@ inline-переменные на `document.documentElement` (`applyAccentColor` 
 | 12 | Отклонения от правила токенов в живом коде: экран входа (`white/*`, `slate-*`) и таблица операций Keep React (`metal-*`) используют буквальные цвета | `legacy/src/components/finance/auth/login-screen.tsx`, `legacy/src/components/finance/transactions/transactions-tab.tsx` |
 | 13 | Подписи осей и сетки графиков заданы буквальными `rgba(...)` из `resolvedTheme`, а не токенами; конкретный воспроизводимый дефект подписей в тёмной теме из документов legacy не найден — «не проверено» | `legacy/src/components/finance/dashboard/dashboard-tab.tsx`, `analytics-tab.tsx`, `currency-rates-tab.tsx` (`axisTickFill`) |
 | 14 | Курсы валют запрашиваются прямым `fetch('/api/currency')` в обход помощников `api.ts` (так же — `SplashScreen`, мёртвый код) | `legacy/src/components/finance/currency/currency-rates-tab.tsx` |
+| 15 | Действие `generateRecurring` отвечает `{ createdCount }`, а клиент `generateRecurringTransactions` читает поле `count` — всегда `undefined`: тост «Повторяющиеся транзакции» не показывается и перечитывание данных после генерации не выполняется. В `web/` исправлено правкой W1 (03.12.2026): клиент читает `createdCount` (`web/src/lib/finance/utils.ts` — `getCreatedCount`); в legacy дефект остаётся | `legacy/src/app/api/data/route.ts` (строка 1286), `legacy/src/lib/finance/store.ts` (строка 380), `web/src/lib/finance/store.ts` (исправлено) |
 
 ---
 
 ## 8. Целевые изменения
 
-### 8.1. Vite вместо Next.js («новое решение»)
+### 8.1. Vite вместо Next.js («новое решение», реализовано в задаче E)
 
-Интерфейс переносится в `web/` на Vite + React 19 + TypeScript (контракт, раздел 7). Убирается всё,
-зависящее от Next.js: API-маршруты (`legacy/src/app/api/**`), `instrumentation.ts`, `next/font/google`,
-`metadata` из `layout.tsx` (переезжает в `index.html`). Переносятся только файлы, которые импортирует
-интерфейс; тесты серверной логики остаются в `legacy/tests` как спецификация для Rust; Electron,
-Prisma и серверные модули не переносятся. Сборка `bun run build`, проверки — линтер, типы, тесты.
-Мёртвый код из раздела 7 (пункты 4–6, 11) при переносе не воспроизводить — решает задача E.
+Интерфейс перенесён в `web/` на Vite + React 19 + TypeScript (контракт, раздел 7). Из Next.js-специфичного
+убраны API-маршруты (`legacy/src/app/api/**`), `instrumentation.ts` и `next/font/google`. Точка входа —
+`web/src/main.tsx` (StrictMode, `Providers`, `Toaster`, `fonts.css`, `globals.css`), корневой компонент —
+`web/src/App.tsx` (замена `page.tsx`), метаданные и иконка — в `web/index.html`: `title` — как в
+`metadata` старого `layout.tsx`; иконка — локальный файл `/logo.svg` вместо внешнего CDN и
+`description` без упоминания Next.js (правка W3, 03.12.2026). Шрифты Geist и Geist Mono подключены локальными файлами
+(`web/src/fonts.css`, `web/src/fonts/*.woff2`, OFL) с прежними CSS-переменными. Переносятся только
+файлы, которые импортирует интерфейс: примитивы `ui` — только используемые (раздел 3.3); тесты утилит —
+`web/tests/finance-utils.test.ts` (`bun test ./tests`); тесты серверной логики остаются в `legacy/tests`
+как спецификация для Rust; Electron, Prisma и серверные модули не перенесены. Сборка `bun run build`,
+проверки — линтер, типы, тесты. Мёртвый код из раздела 7 (пункты 4–6, 11) не воспроизведён: в `web/`
+нет `splash/`, `ai/`, `scroll-indicator.tsx`, ключей `finflow-ai-chat-*` и `finflow-custom-icons`.
 
-**Решить владельцу:** поддерживать ли в целевой версии загрузку пользовательского шрифта и Google-шрифты
-локальными файлами `fontsource` (какой именно набор поставлять), и восстанавливать ли заставку
-«финансовых фактов» (`public/financial-facts.json`) или удалить вместе с мёртвым `SplashScreen`.
+**Решить владельцу:** заставка «финансовых фактов» (`public/financial-facts.json`) не восстановлена
+вместе с мёртвым `SplashScreen` — вопрос снят. Осталось снабжение шрифтов: локально поставляются только
+Geist (файлами, не `fontsource`); Google-шрифты выбора пользователя подключаются динамической ссылкой на
+`fonts.googleapis.com` — переводить ли их на локальные файлы (и какой набор поставлять).
 
-### 8.2. Базовый адрес API («новое решение»)
+### 8.2. Базовый адрес API («новое решение», реализовано в задаче E)
 
-`src/lib/finance/api.ts` переносится с базовым адресом из `VITE_API_BASE_URL` (по умолчанию пустой —
-тот же источник, как в legacy, где все запросы относительные); в режиме разработки `/api` проксируется
-на `http://localhost:3100` (контракт, раздел 7). Прямые `fetch('/api/currency')` и ссылка скачивания
-копии `/api/backups/<id>/download` (`legacy/src/lib/finance/backup-utils.ts`) должны получать тот же
-базовый адрес. Семантика `ApiError` (статус + текст `{ "error": message }`, 401 — сброс сессии,
-503 — событие обслуживания) не меняется (контракт, раздел 4.1).
+В `web/` выполнено (контракт, раздел 7): `API_BASE_URL` из `VITE_API_BASE_URL` в
+`web/src/lib/finance/api.ts` (по умолчанию пустой — тот же источник, как в legacy, где все запросы
+относительные); в режиме разработки `/api` проксируется на `VITE_DEV_API_TARGET` (по умолчанию
+`http://localhost:3100`, `web/vite.config.ts`). Прямые `fetch('/api/currency')`
+(`web/src/components/finance/currency/currency-rates-tab.tsx`, `dashboard-tab.tsx`) и скачивание копий
+`backupDownloadUrl` (`web/src/lib/finance/backup-utils.ts`) используют тот же `API_BASE_URL`.
+Семантика `ApiError` (статус + текст `{ "error": message }`, 401 — сброс сессии, 503 — событие
+обслуживания) не меняется (контракт, раздел 4.1).
 
-**Решить владельцу:** ничего — поведение закреплено контрактом. Открытая деталь реализации: единый
-помощник для `/api/currency` и скачивания копий.
+**Решить владельцу:** ничего — поведение закреплено контрактом. Деталь реализации: единого помощника
+нет — `/api/currency` и скачивание копий выполняют собственный `fetch` с `API_BASE_URL`; при появлении
+второго транспорта (раздел 8.3) их нужно перевести на общий модуль.
 
 ### 8.3. Переключатель транспорта («новое решение»)
 
@@ -798,7 +833,8 @@ Prisma и серверные модули не переносятся. Сбор�
 поэтому клиентский `ApiError` и обработка 401/503 не меняются (контракт, разделы 4.1–4.2). На уровне
 интерфейса это означает: все обращения к данным идут через один модуль-посредник (сейчас `api.ts`),
 экраны не знают о транспорте; `keepSessionOn401` сохраняется для восстановления копий; локальный вход
-в автономном режиме использует тот же экран, что в legacy.
+в автономном режиме использует тот же экран, что в legacy. **Статус: планируется (R5 — десктоп и
+Android, Tauri IPC); в `web/` пока только HTTP.**
 
 **Решить владельцу:** поведение `finflow-maintenance` в автономном режиме (источник 503 исчезает —
 либо событие не отправляется, либо используется для «сервер недоступен»), и нужен ли индикатор
@@ -813,7 +849,8 @@ Prisma и серверные модули не переносятся. Сбор�
 элементу и решением пользователя (повторить/отменить), полная выравнивающая синхронизация при смене
 `syncEpoch` (контракт, раздел 4.3). Экран встраивается в «Настройки» отдельной подвкладкой рядом с
 «Валюта» и в навигацию не добавляется. Действия — `sync_*` через IPC/HTTP (`POST /api/sync/push`,
-`GET /api/sync/state`).
+`GET /api/sync/state`). **Статус: планируется (R6 — синхронизация); в интерфейсе такого экрана пока
+нет.**
 
 **Решить владельцу:** когда запускать синхронизацию автоматически (при запуске, по кнопке, по таймеру),
 что показывать в списке «Не применено» для действия, которое устарело после отката сервера, и можно ли
@@ -827,7 +864,8 @@ Prisma и серверные модули не переносятся. Сбор�
 и не меняет остатки до подтверждения; дубликат по реквизитам отклоняется; без сети отсканированный код
 сохраняется черновиком и обрабатывается при появлении связи (контракт, раздел 4.4). В интерфейсе —
 кнопка рядом с «Добавить» и список черновиков со статусами; подтверждение черновика открывает
-заполненный `TransactionFormDialog`.
+заполненный `TransactionFormDialog`. **Статус: планируется (R7 — чеки, QR и OCR); в интерфейсе
+такого экрана пока нет.**
 
 **Решить владельцу:** сервис фискальных данных (интерфейс `FiscalProvider`, выбор по разведке R7),
 хранение пользовательского токена сервиса для автономного режима, и надо ли показывать позиции чека
@@ -841,7 +879,8 @@ Prisma и серверные модули не переносятся. Сбор�
 сервера) или `LocalGguf`; без установленной модели функции AI скрыты с пояснением, остальное работает.
 Встроенный z.ai-провайдер legacy не переносится (контракт, раздел 4.5). Интерфейс наследует
 существующие настройки `aiEnabled`, `aiProviders`, `activeAiProvider` из `useAuthStore`, заменяя их
-структуру на выбор бэкенда.
+структуру на выбор бэкенда. **Статус: планируется (R8 — локальный AI и менеджер моделей); в
+интерфейсе такого экрана пока нет.**
 
 **Решить владельцу:** какие модели включать в каталог, порог памяти для предупреждения на мобильных,
 и остаётся ли чат отдельной вкладкой (в legacy `AiTab` недостижим — раздел 7, пункт 5) или это панель
@@ -855,6 +894,8 @@ Prisma и серверные модули не переносятся. Сбор�
 приложения на Android). FTP-отправка остаётся серверной функцией; на устройстве без сети остаются
 расписание, создание, скачивание и восстановление с локальным входом администратора. Список, статусы
 и подписи (`BACKUP_KIND_LABELS`, `BACKUP_FTP_STATUS_LABELS`) переиспользуются без изменений.
+**Статус: планируется (R5 — IPC-команды ядра на устройстве); в `web/` раздел копий пока работает
+только с сервером.**
 
 **Решить владельцу:** делать ли FTP в автономном режиме (прямой доступ с устройства) или только на
 сервере, и где показывать каталог копий на Android (нет файлового менеджера по умолчанию).
@@ -879,3 +920,9 @@ Prisma и серверные модули не переносятся. Сбор�
    пользователю импортированной базы, если `onboardingCompleted` не сохранился.
 7. **Версия в заставке и «О приложении»** (раздел 7, пункт 7): единый источник версии для целевой
    сборки (предположительно `index.html`/конфиг сборки — решается в `docs/14-release.md`).
+8. **Поле ответа `generateRecurring`** (раздел 7, пункт 15) — решено правкой W1 (03.12.2026):
+   целевое поле — `createdCount`, как в `docs/04-api-contract.md` и в
+   `crates/finflow-app/src/actions.rs`; клиент в `web/` теперь читает `createdCount`
+   (`getCreatedCount` в `web/src/lib/finance/utils.ts`), тост «Повторяющиеся транзакции» и
+   перечитывание данных после генерации работают. В legacy дефект остаётся — наследуется
+   только при переносе старого кода.
