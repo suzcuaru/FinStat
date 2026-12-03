@@ -1,14 +1,15 @@
 # 13. Сборка и разработка
 
-Назначение: что нужно установить, какими командами работать. Версия 2 · 2026-12-02 · статус: черновик.
+Назначение: что нужно установить, какими командами работать. Версия 3 · 2026-12-03 · статус: черновик
+(дополнено в R5-1a: каркас десктопа `src-tauri`, инструментарий GNU, компонента `custom-protocol`).
 
 ## 1. Инструменты
 
 | Инструмент | Зачем | На машине владельца (30.11.2026) |
 |---|---|---|
-| Rust (rustup, stable) | Workspace, Tauri | Установлен, 1.100.0. Toolchain MSVC есть, но по умолчанию выбран GNU |
-| Минимальная версия Rust | `rust-version` в корневом `Cargo.toml` | **1.88** — её требует `suppaftp` 13.1 (отправка копий на FTP, R4). Проверено на 1.100 |
-| Компоновщик MSVC (VS Build Tools, «Разработка классических приложений на C++») | Сборка под Windows и Tauri | **Не найден** — установить в R0 |
+| Rust (rustup, stable) | Workspace, Tauri | Установлен, 1.100.0. По умолчанию GNU (`x86_64-pc-windows-gnu`) — на нём собирается и Tauri |
+| Минимальная версия Rust | `rust-version` в корневом `Cargo.toml` | **1.88** — её требует `suppaftp` 13.1 (отправка копий на FTP, R4). У крейта `finflow-desktop` своя — **1.90** (требование Tauri 2.12). Проверено на 1.100 |
+| Компоновщик MSVC (VS Build Tools, «Разработка классических приложений на C++») | Не требуется: Windows и Tauri собираются на GNU | **Не установлен и не нужен** — решение владельца 03.12.2026 (R0-1 закрыт), Windows SDK не ставится |
 | Bun | `web/`: установка, тесты, сборка; скрипты бэкапа | 1.4.2 |
 | Node.js | Tauri CLI и зависимости `web/` | 24.11.0 |
 | Docker | Образ сервера, compose | 29.4.3 |
@@ -16,8 +17,26 @@
 | Android Studio, SDK, NDK, JDK 17 | R9: Android | `ANDROID_HOME` и `JAVA_HOME` заданы из другого проекта; `NDK_HOME` не задан — проверить в R0 |
 | `cargo-ndk`, цели Rust для Android | R9 | Не проверено |
 
-`rust-toolchain.toml` закрепляет канал `stable` и компоненты `rustfmt`, `clippy`. На Windows перед сборкой
-Tauri toolchain MSVC выбирается командой `rustup default stable-x86_64-pc-windows-msvc`.
+`rust-toolchain.toml` закрепляет канал `stable` и компоненты `rustfmt`, `clippy`. На Windows сборка идёт
+на установленном по умолчанию GNU-инструментарии, переключать toolchain не нужно.
+
+### 1.1. Десктоп: крейт `finflow-desktop` (`src-tauri/`)
+
+- Член workspace; версия и лицензия наследуются от workspace, минимум Rust свой — 1.90. Ветки Tauri
+  закреплены по этому минимуму: tauri `>=2.12, <2.13`, tauri-plugin-dialog `2.8.x`, tauri-build `2.7.x`.
+- Конфигурация `tauri.conf.json`: `frontendDist` — `../web/dist` (интерфейс собирается в `web/` заранее);
+  `devUrl` — `http://localhost:5173` для разработки (`bun run dev` в `web/`); окно создаётся кодом
+  после проверок базы (`app.windows` пуст).
+- **Компонента `custom-protocol`.** Интерфейс встраивается в exe только с ней; release-exe, собранный
+  без неё, открывает dev-адрес и без запущенного Vite не работает. Сборка на пользователе:
+  `cargo build --release -p finflow-desktop --features custom-protocol`. Отладочная сборка —
+  `cargo build -p finflow-desktop`.
+- Запуск: `target\release\finflow-desktop.exe` (или `target\debug\...` для отладочной). Значок приложения
+  — временный (`src-tauri/icons/icon.ico`, 32×32); настоящий выберет владелец.
+- Особенность GNU-сборок: MinGW вшивает в каждый exe свой манифест (`default-manifest.o`), который
+  конфликтует с манифестом Tauri (Common-Controls v6). В R5-1a это обходилось правкой файла
+  инструментария вне репозитория; постоянное решение внутри проекта — задача R5-1b, править
+  инструментарий не нужно.
 
 ## 2. Обязательные правила
 
@@ -37,6 +56,8 @@ Tauri toolchain MSVC выбирается командой `rustup default stabl
 | Проверки | `scripts\test.bat` | `scripts/test.sh` |
 | Сборка | `scripts\build.bat` | `scripts/build.sh` |
 | Проверки Rust | `cargo fmt --check`, `cargo clippy -D warnings`, `cargo test` | те же |
+| Десктоп: отладочная сборка | `cargo build -p finflow-desktop` | те же |
+| Десктоп: сборка для работы | `cargo build --release -p finflow-desktop --features custom-protocol` | те же |
 | Интерфейс: установка | `bun install` в `web/` | те же |
 | Интерфейс: разработка | `bun run dev` | `bun run dev` |
 | Интерфейс: проверки | `bun run lint`, `bun run typecheck`, `bun run test` | те же |
@@ -45,13 +66,16 @@ Tauri toolchain MSVC выбирается командой `rustup default stabl
 
 В Git Bash bat-файлы вызываются так: `cmd //c "scripts\\backup.bat"`.
 
-Что делают сценарии (созданы в R0, дополнены в R4):
-- `scripts\test`: `cargo fmt --all --check` → `cargo clippy --all-targets -- -D warnings` → `cargo test --all`;
-  затем убирает временные каталоги и файлы проверок старше 10 минут (имена `finflow-<имя теста>-…` во
-  временном каталоге); затем в `web/` — `bun run lint`, `typecheck`, `test`. Заканчивается `OK checks passed`.
+Что делают сценарии (созданы в R0, дополнены в R4 и R5-1a):
+- `scripts\test`: `cargo fmt --all --check` → `cargo clippy --all-targets -- -D warnings` → `cargo test --all`
+  (тесты десктопа из `src-tauri/tests/ipc.rs` входят в workspace); затем убирает временные каталоги и файлы
+  проверок старше 10 минут (имена `finflow-<имя теста>-…` во временном каталоге, включая
+  `finflow-startup-test-*` и `finflow-desktop-ipc-test-*`); затем в `web/` — `bun run lint`, `typecheck`,
+  `test`. Заканчивается `OK checks passed`.
 - `scripts\build`: `scripts\backup` (пропускается только при `SKIP_BACKUP=1` — по просьбе владельца) →
   `scripts\test`; если проверки прошли — `cargo build --release` и `bun run build` в `web/`.
-  Не собирает, если проверки не прошли.
+  Не собирает, если проверки не прошли. Шаг сборки десктопа с компонентой `custom-protocol`
+  добавляется в R5-1b.
 
 ## 4. Что делает бэкап
 
@@ -75,5 +99,6 @@ Tauri toolchain MSVC выбирается командой `rustup default stabl
 
 ## 6. Открытые вопросы
 
-- Автоматический выбор toolchain MSVC на Windows без изменения настройки пользователя целиком.
+- Постоянное решение конфликта манифестов GNU-сборок Tauri внутри проекта (атрибуты в `build.rs`,
+  флаги компоновщика или свой манифест) — R5-1b; возврат файла инструментария на место — там же.
 - Нужно ли ставить cargo-ndk в R0 или только перед R9.
