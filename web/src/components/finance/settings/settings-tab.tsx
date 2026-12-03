@@ -2321,7 +2321,7 @@ export function SettingsTab() {
                   <div>
                     <h3 className="text-lg font-semibold">FinFlow</h3>
                     <p className="text-sm text-muted-foreground">Персональный финансовый дашборд</p>
-                    <Badge variant="secondary" className="mt-1 text-[10px]">v1.0.0</Badge>
+                    <Badge variant="secondary" className="mt-1 text-[10px]">v0.1.0</Badge>
                   </div>
                 </div>
 
