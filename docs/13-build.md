@@ -1,7 +1,8 @@
 # 13. Сборка и разработка
 
-Назначение: что нужно установить, какими командами работать. Версия 3 · 2026-12-03 · статус: черновик
-(дополнено в R5-1a: каркас десктопа `src-tauri`, инструментарий GNU, компонента `custom-protocol`).
+Назначение: что нужно установить, какими командами работать. Версия 4 · 2026-12-11 · статус: черновик
+(дополнено в R5-1a: каркас десктопа `src-tauri`, инструментарий GNU, компонента `custom-protocol`;
+в R5-2: упаковка установщиков — `scripts/package*`).
 
 ## 1. Инструменты
 
@@ -32,7 +33,8 @@
   `cargo build --release -p finflow-desktop --features custom-protocol`. Отладочная сборка —
   `cargo build -p finflow-desktop`.
 - Запуск: `target\release\finflow-desktop.exe` (или `target\debug\...` для отладочной). Значок приложения
-  — временный (`src-tauri/icons/icon.ico`, 32×32); настоящий выберет владелец.
+  — временный, набор по умолчанию (`src-tauri/icons/`: `icon.ico`, `32x32.png`, `128x128.png`,
+  `128x128@2x.png`, `icon.png`); настоящий выберет владелец (R5-2).
 - Особенность GNU-сборок: MinGW вшивает в каждый exe свой манифест (`default-manifest.o`), который
   конфликтует с манифестом Tauri (Common-Controls v6). В R5-1a это обходилось правкой файла
   инструментария вне репозитория. Постоянное решение (R5-1b): в `src-tauri/build.rs` для bins и tests
@@ -60,6 +62,8 @@
 | Проверки Rust | `cargo fmt --check`, `cargo clippy -D warnings`, `cargo test` | те же |
 | Десктоп: отладочная сборка | `cargo build -p finflow-desktop` | те же |
 | Десктоп: сборка для работы | `cargo build --release -p finflow-desktop --features custom-protocol` | те же |
+| Десктоп: упаковка Windows (NSIS) | `scripts\package.bat` | `scripts/package.sh` |
+| Десктоп: упаковка Linux в контейнере | `scripts\package-docker.bat` | `scripts/package-docker.sh` |
 | Интерфейс: установка | `bun install` в `web/` | те же |
 | Интерфейс: разработка | `bun run dev` | `bun run dev` |
 | Интерфейс: проверки | `bun run lint`, `bun run typecheck`, `bun run test` | те же |
@@ -72,12 +76,35 @@
 - `scripts\test`: `cargo fmt --all --check` → `cargo clippy --all-targets -- -D warnings` → `cargo test --all`
   (тесты десктопа из `src-tauri/tests/ipc.rs` входят в workspace); затем убирает временные каталоги и файлы
   проверок старше 10 минут (имена `finflow-<имя теста>-…` во временном каталоге, включая
-  `finflow-startup-test-*` и `finflow-desktop-ipc-test-*`); затем в `web/` — `bun run lint`, `typecheck`,
-  `test`. Заканчивается `OK checks passed`.
+  `finflow-startup-test-*`, `finflow-desktop-ipc-test-*` и `finflow-import-test-*`); затем в `web/` —
+  `bun run lint`, `typecheck`, `test`. Заканчивается `OK checks passed`.
 - `scripts\build`: `scripts\backup` (пропускается только при `SKIP_BACKUP=1` — по просьбе владельца) →
   `scripts\test`; если проверки прошли — `cargo build --release` и `bun run build` в `web/`.
   Не собирает, если проверки не прошли. Шаг сборки десктопа с компонентой `custom-protocol`
-  добавляется в R5-1b.
+  добавлен в R5-1b.
+
+### 3.1. Упаковка установщиков (R5-2)
+
+Упаковка — отдельная команда после `scripts\build` (скрипты сборки упаковку не выполняют). Интерфейс
+собирается заранее (`bun install` и `bun run build` в `web/`): Tauri встраивает `web/dist` в exe
+(компонента `custom-protocol`).
+
+- **Windows (NSIS):** `scripts\package.bat` (в Git Bash — `cmd //c "scripts\\package.bat"`); на Linux
+  тот же путь — `scripts/package.sh`. Скрипт вызывает `bunx @tauri-apps/cli@<версия> build -b nsis
+  --features custom-protocol`; результат — `target\release\bundle\nsis\FinFlow_0.1.0_x64-setup.exe`.
+- **Linux (deb и AppImage):** на машине с Linux — `scripts/package.sh` (цели `deb` и `appimage`,
+  результат в `target/release/bundle/`); на Windows-машине — в контейнере:
+  `scripts\package-docker.bat` или `scripts/package-docker.sh` собирает образ из
+  `deploy/Dockerfile.desktop` и выгружает артефакты через `docker build --output` в
+  `target\desktop-linux\`: `FinFlow_0.1.0_amd64.deb` и `FinFlow_0.1.0_amd64.AppImage`.
+- **Tauri CLI.** Вызывается через `bunx`, версия закреплена переменной `TAURI_CLI_VERSION`
+  (по умолчанию `2.12.6` — ветка крейта `tauri` `>=2.12, <2.13`; переопределяется переменной
+  окружения). Инструменты упаковки (NSIS, плагины, загрузчик WebView2; для AppImage — linuxdeploy)
+  Tauri CLI скачивает сам в свой каталог кэша (`%LOCALAPPDATA%\tauri` на Windows); отдельно ничего
+  устанавливать не нужно. В контейнере `deploy/Dockerfile.desktop` версия CLI задаётся аргументом
+  `TAURI_CLI_VERSION` (тот же умолчанию) и вызывается `bun x "@tauri-apps/cli@..."`.
+- Значок установщика — временный (раздел 1.1); параметры NSIS — `src-tauri/tauri.conf.json`
+  (`docs/14-release.md`, раздел 2.3).
 
 ## 4. Что делает бэкап
 
