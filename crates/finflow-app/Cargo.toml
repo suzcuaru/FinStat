@@ -26,3 +26,7 @@ chrono-tz = "0.10"
 suppaftp = { version = "13.1.0", features = ["deprecated", "tokio-rustls-ring"] }
 rustls = { version = "0.23.47", default-features = false, features = ["ring", "std", "tls12", "logging"] }
 tokio-rustls = { version = "0.26.6", default-features = false, features = ["ring", "tls12", "logging"] }
+
+[features]
+# Тестовая база прежнего приложения (`legacy_import::legacy_test_database`) для тестов других крейтов.
+test-support = []

@@ -86,15 +86,20 @@ async fn migrate(cfg: &Config) -> Result<(), Box<dyn std::error::Error>> {
     for name in &report.applied {
         println!("  + {name}");
     }
-    println!("Распознано по журналу Prisma: {}", report.adopted.len());
+    println!("Внесено в журнал без выполнения: {}", report.adopted.len());
     for name in &report.adopted {
         println!("  = {name}");
     }
     println!("Журнал построен для пользователей: {prepared}");
     if report.legacy_adopted {
         println!(
-            "Принята база старого формата без журнала миграций: исходная схема совпала, миграция {} не выполнялась",
-            finflow_core::BASELINE_MIGRATION
+            "Принята база старого формата без журнала миграций: исходная схема совпала, {} {} внесены в журнал без выполнения",
+            report.adopted.len(),
+            match report.adopted.len() {
+                1 => "миграция",
+                2..=4 => "миграции",
+                _ => "миграций",
+            }
         );
     }
     Ok(())

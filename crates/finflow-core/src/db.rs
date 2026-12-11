@@ -126,13 +126,19 @@ pub async fn migrate(pool: &SqlitePool) -> Result<MigrationReport, DbError> {
     let mut report = MigrationReport::default();
 
     // База старого формата без журнала миграций: есть таблицы прежнего приложения, но нет ни одного журнала.
-    // Базовую миграцию выполнять нельзя — таблицы уже есть; её вносят в журнал, если исходная схема совпала.
-    if recorded.is_empty() && prisma_rows.is_empty() && legacy_schema_matches(pool).await? {
-        let (name, sql) = MIGRATIONS[0];
-        let sum = checksum(sql);
-        record(pool, name, &sum).await?;
-        recorded.push((name.to_owned(), sum));
-        report.legacy_adopted = true;
+    // Выполнять уже применённые миграции нельзя — таблицы есть; они вносятся в журнал, если исходная схема
+    // совпала с одной из схем прежнего приложения (`legacy_adoption`).
+    if recorded.is_empty() && prisma_rows.is_empty() {
+        let adopt = legacy_adoption(pool).await?;
+        if adopt > 0 {
+            for (name, sql) in MIGRATIONS.iter().take(adopt) {
+                let sum = checksum(sql);
+                record(pool, name, &sum).await?;
+                recorded.push(((*name).to_owned(), sum.clone()));
+                report.adopted.push((*name).to_owned());
+            }
+            report.legacy_adopted = true;
+        }
     }
 
     for (name, sql) in MIGRATIONS {
@@ -161,16 +167,50 @@ pub async fn migrate(pool: &SqlitePool) -> Result<MigrationReport, DbError> {
     Ok(report)
 }
 
-/// База старого формата без журнала миграций — например, созданная `prisma db push`: таблицы прежнего
-/// приложения есть, журналов нет. Прежняя реализация (`legacy/deploy/entrypoint.sh`) в этом случае
-/// считала базовую миграцию применённой. Здесь схема сначала сверяется со схемой, которую создаёт
-/// базовая миграция (та выполняется в памяти): каждая таблица и каждый столбец должны быть в базе.
+/// Число миграций прежнего приложения в начале `MIGRATIONS`; остальные — новые.
+const LEGACY_MIGRATIONS: usize = 4;
+
+/// База старого формата без журнала миграций. Таких две:
+/// — доведённая только до исходной схемы (`legacy/deploy/entrypoint.sh` считал базовую миграцию
+///   применённой и выполнял остальные);
+/// — созданная `prisma db push` по итоговой схеме прежнего приложения: все миграции в ней уже есть.
 ///
-/// `false` — таблиц прежнего приложения нет (новая база), `true` — совпало. Расхождение — ошибка
-/// с перечнем недостающего; база к этому моменту не изменена.
-async fn legacy_schema_matches(pool: &SqlitePool) -> Result<bool, DbError> {
+/// Схема базы сверяется со схемой после первой миграции, затем — после всех прежних (обе строятся
+/// в памяти): каждая таблица и каждый столбец должны быть в базе. Возвращает число миграций, которые
+/// нужно внести в журнал без выполнения. `Ok(0)` — таблиц прежнего приложения нет (новая база).
+/// Ни с одной схемой не совпало — ошибка с перечнем недостающего; база к этому моменту не изменена.
+async fn legacy_adoption(pool: &SqlitePool) -> Result<usize, DbError> {
+    let baseline = legacy_schema_missing(pool, 1).await?;
+    let Some(baseline) = baseline else {
+        return Ok(0);
+    };
+    if baseline.is_empty() {
+        return Ok(1);
+    }
+    let full = legacy_schema_missing(pool, LEGACY_MIGRATIONS)
+        .await?
+        .unwrap_or_default();
+    if full.is_empty() {
+        return Ok(LEGACY_MIGRATIONS);
+    }
+    let missing = if full.len() < baseline.len() {
+        full
+    } else {
+        baseline
+    };
+    Err(DbError::LegacySchema(missing.join(", ")))
+}
+
+/// Что отсутствует в базе по сравнению со схемой после первых `migrations` миграций.
+/// `None` — в базе нет ни одной таблицы этой схемы.
+async fn legacy_schema_missing(
+    pool: &SqlitePool,
+    migrations: usize,
+) -> Result<Option<Vec<String>>, DbError> {
     let mut memory = SqliteConnection::connect("sqlite::memory:").await?;
-    sqlx::raw_sql(MIGRATIONS[0].1).execute(&mut memory).await?;
+    for (_, sql) in MIGRATIONS.iter().take(migrations) {
+        sqlx::raw_sql(sql).execute(&mut memory).await?;
+    }
     let tables: Vec<String> =
         sqlx::query("SELECT name FROM sqlite_master WHERE type = 'table' ORDER BY name")
             .fetch_all(&mut memory)
@@ -207,13 +247,7 @@ async fn legacy_schema_matches(pool: &SqlitePool) -> Result<bool, DbError> {
             }
         }
     }
-    if present == 0 {
-        return Ok(false);
-    }
-    if missing.is_empty() {
-        return Ok(true);
-    }
-    Err(DbError::LegacySchema(missing.join(", ")))
+    Ok(if present == 0 { None } else { Some(missing) })
 }
 
 async fn record(pool: &SqlitePool, name: &str, sum: &str) -> Result<(), DbError> {
@@ -345,7 +379,7 @@ mod tests {
         sqlx::raw_sql(MIGRATIONS[0].1).execute(&pool).await.unwrap();
         let report = migrate(&pool).await.unwrap();
         assert!(report.legacy_adopted);
-        assert!(report.adopted.is_empty());
+        assert_eq!(report.adopted, vec![BASELINE_MIGRATION.to_owned()]);
         assert_eq!(report.applied.len(), MIGRATIONS.len() - 1);
         let entries: i64 = sqlx::query(
             "SELECT count(*) FROM sqlite_master WHERE type = 'table' AND name = 'Entry'",
@@ -356,6 +390,26 @@ mod tests {
         .get(0);
         assert_eq!(entries, 1);
         // Повторный запуск ничего не применяет и базу не считает старым форматом
+        let again = migrate(&pool).await.unwrap();
+        assert!(!again.legacy_adopted);
+        assert!(again.applied.is_empty() && again.adopted.is_empty());
+        cleanup(&path);
+    }
+
+    /// База, созданная `prisma db push` по итоговой схеме прежнего приложения: все прежние миграции
+    /// в ней уже выполнены, журнала нет (таблицы `Auth` больше нет).
+    #[tokio::test]
+    async fn legacy_database_at_final_schema_without_journal_is_adopted() {
+        let path = temp_db("legacy-final");
+        let pool = connect(&path).await.unwrap();
+        for (_, sql) in MIGRATIONS.iter().take(LEGACY_MIGRATIONS) {
+            sqlx::raw_sql(sql).execute(&pool).await.unwrap();
+        }
+        let report = migrate(&pool).await.unwrap();
+        assert!(report.legacy_adopted);
+        assert_eq!(report.adopted.len(), LEGACY_MIGRATIONS);
+        assert_eq!(report.applied.len(), MIGRATIONS.len() - LEGACY_MIGRATIONS);
+        // Повторный запуск ничего не применяет
         let again = migrate(&pool).await.unwrap();
         assert!(!again.legacy_adopted);
         assert!(again.applied.is_empty() && again.adopted.is_empty());

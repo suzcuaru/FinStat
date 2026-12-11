@@ -9,6 +9,7 @@ pub mod ctx;
 pub mod currency;
 pub mod demo;
 pub mod dispatch;
+pub mod legacy_import;
 pub mod startup;
 pub mod store;
 
