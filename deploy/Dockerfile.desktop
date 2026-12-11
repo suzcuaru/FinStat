@@ -1,0 +1,66 @@
+# syntax=docker/dockerfile:1
+# Образ сборки десктопа FinFlow для Linux: интерфейс (Bun) и приложение (Rust + GTK/WebKitGTK),
+# затем упаковка в .deb и AppImage инструментами Tauri CLI. Сервер и его зависимости не строятся.
+# Выгрузка артефактов: docker build -f deploy/Dockerfile.desktop --target artifacts
+#   --output type=local,dest=<каталог> .  (обёртка scripts/package-docker.sh / .bat)
+# Если AppImage недоступен (например, нет доступа к GitHub для linuxdeploy), артефакты
+# только с .deb выгружает стадия artifacts-deb.
+ARG RUST_IMAGE=rust:1-slim-bookworm
+ARG BUN_IMAGE=oven/bun:1
+
+# ─── Интерфейс ───────────────────────────────────────────────────────────────
+FROM ${BUN_IMAGE} AS web
+WORKDIR /web
+COPY web/package.json web/bun.lock ./
+RUN bun install --frozen-lockfile
+COPY web/ ./
+RUN bun run build
+
+# ─── Сборка exe ──────────────────────────────────────────────────────────────
+FROM ${RUST_IMAGE} AS cargo-build
+# Зависимости Tauri (GTK/WebKitGTK) и инструменты AppImage-упаковки (linuxdeploy
+# вызывает patchelf, file, desktop-file-validate, mksquashfs)
+RUN apt-get update \
+ && apt-get install -y --no-install-recommends \
+      libwebkit2gtk-4.1-dev \
+      libgtk-3-dev \
+      libayatana-appindicator3-dev \
+      librsvg2-dev \
+      patchelf \
+      file \
+      desktop-file-utils \
+      squashfs-tools \
+      pkg-config \
+ && rm -rf /var/lib/apt/lists/*
+# Bun для Tauri CLI (bunx) — берётся из готового образа
+COPY --from=${BUN_IMAGE} /usr/local/bin/bun /usr/local/bin/bun
+
+WORKDIR /app
+COPY Cargo.toml Cargo.lock ./
+COPY crates ./crates
+COPY migrations ./migrations
+COPY src-tauri ./src-tauri
+COPY --from=web /web/dist /app/web/dist
+
+ARG TAURI_CLI_VERSION=2.12.6
+# Только exe: упаковка разделена по стадиям, чтобы .deb собирался и без AppImage
+RUN bunx "@tauri-apps/cli@${TAURI_CLI_VERSION}" build --no-bundle --features custom-protocol
+
+# ─── Упаковка .deb ───────────────────────────────────────────────────────────
+FROM cargo-build AS bundle-deb
+ARG TAURI_CLI_VERSION=2.12.6
+RUN bunx "@tauri-apps/cli@${TAURI_CLI_VERSION}" bundle -b deb
+
+# ─── Упаковка AppImage ───────────────────────────────────────────────────────
+# linuxdeploy скачивается с github.com/tauri-apps/binary-releases на этом шаге
+FROM cargo-build AS bundle-appimage
+ARG TAURI_CLI_VERSION=2.12.6
+RUN bunx "@tauri-apps/cli@${TAURI_CLI_VERSION}" bundle -b appimage
+
+# ─── Артефакты для выгрузки (docker build --output) ──────────────────────────
+FROM scratch AS artifacts
+COPY --from=bundle-deb /app/target/release/bundle/deb/*.deb ./
+COPY --from=bundle-appimage /app/target/release/bundle/appimage/*.AppImage ./
+
+FROM scratch AS artifacts-deb
+COPY --from=bundle-deb /app/target/release/bundle/deb/*.deb ./

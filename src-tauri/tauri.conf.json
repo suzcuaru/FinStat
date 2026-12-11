@@ -14,6 +14,24 @@
   },
   "bundle": {
     "active": true,
-    "icon": ["icons/icon.ico"]
+    "targets": ["nsis", "deb", "appimage"],
+    "icon": [
+      "icons/icon.ico",
+      "icons/32x32.png",
+      "icons/128x128.png",
+      "icons/128x128@2x.png",
+      "icons/icon.png"
+    ],
+    "publisher": "FinFlow",
+    "category": "Finance",
+    "shortDescription": "Персональный финансовый менеджер",
+    "longDescription": "FinFlow — персональный финансовый менеджер: счета, журнал проводок, бюджеты, цели и отчёты. Данные хранятся локально в SQLite.",
+    "windows": {
+      "nsis": {
+        "installMode": "currentUser",
+        "languages": ["Russian", "English"],
+        "displayLanguageSelector": true
+      }
+    }
   }
 }
