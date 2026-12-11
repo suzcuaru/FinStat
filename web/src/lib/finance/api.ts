@@ -224,3 +224,36 @@ export async function apiGetPath<T = Record<string, unknown>>(path: string): Pro
   }
   return (await res.json()) as T
 }
+
+/** Окно Tauri (IPC), а не браузер (HTTP): так первый экран показывает кнопку
+ * импорта прежней базы — в браузере, где прежнего приложения и его базы нет,
+ * кнопка не показывается */
+export function isDesktop(): boolean {
+  return isTauri
+}
+
+/** Результат импорта базы прежней версии: сколько строк вошло в базу приложения */
+export interface LegacyImportResult {
+  users: number
+  accounts: number
+  transactions: number
+}
+
+/**
+ * Импорт базы прежней версии (только в приложении): десктоп сам показывает
+ * диалог выбора файла и заменяет свою пустую базу подготовленным файлом.
+ * Ответ — счётчики строк или null, если файл не выбран (отмена диалога).
+ * Ошибка — ApiError со статусом и текстом десктопа без побочных действий:
+ * импорт идёт до входа, 401 и 503 здесь не возникают.
+ */
+export async function importLegacyDatabase(): Promise<LegacyImportResult | null> {
+  if (!isTauri) {
+    throw new ApiError(400, 'Импорт прежней базы доступен только в приложении FinFlow')
+  }
+  try {
+    return await invoke<LegacyImportResult | null>('import_legacy_database', {})
+  } catch (raw) {
+    const { status, message } = ipcErrorParts(raw)
+    throw new ApiError(status, message)
+  }
+}

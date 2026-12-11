@@ -23,12 +23,13 @@ finflow-app = { path = "../crates/finflow-app" }
 finflow-core = { path = "../crates/finflow-core" }
 serde = { workspace = true }
 serde_json = { workspace = true }
+tokio = { workspace = true }
 # Ветки закреплены по MSRV 1.90: tauri 2.13 и plugin-dialog 2.9 требуют уже 1.92+.
 tauri = { version = ">=2.12, <2.13", features = [] }
 tauri-plugin-dialog = ">=2.8, <2.9"
 
 [build-dependencies]
-tauri-build = ">=2.7, <2.8"
+tauri-build = { version = ">=2.7, <2.8", features = [] }
 
 # Интерфейс встраивается в exe только с этой компонентой; без неё окно ищет dev-сервер Vite.
 # Сборка на пользователе: `cargo build --release -p finflow-desktop --features custom-protocol`.
@@ -36,4 +37,7 @@ tauri-build = ">=2.7, <2.8"
 custom-protocol = ["tauri/custom-protocol"]
 
 [dev-dependencies]
-tokio = { workspace = true }
+# test-support: тестовая база прежнего приложения (`legacy_import::legacy_test_database`)
+finflow-app = { path = "../crates/finflow-app", features = ["test-support"] }
+# Файл не той схемы в тестах импорта создаётся как обычная база SQLite
+sqlx = { version = "0.8", default-features = false, features = ["runtime-tokio", "sqlite"] }

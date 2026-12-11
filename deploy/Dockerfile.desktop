@@ -32,8 +32,8 @@ RUN apt-get update \
       squashfs-tools \
       pkg-config \
  && rm -rf /var/lib/apt/lists/*
-# Bun для Tauri CLI (bunx) — берётся из готового образа
-COPY --from=${BUN_IMAGE} /usr/local/bin/bun /usr/local/bin/bun
+# Bun для Tauri CLI (bunx) — из стадии интерфейса (подстановка переменной в --from не поддерживается)
+COPY --from=web /usr/local/bin/bun /usr/local/bin/bun
 
 WORKDIR /app
 COPY Cargo.toml Cargo.lock ./
@@ -44,18 +44,18 @@ COPY --from=web /web/dist /app/web/dist
 
 ARG TAURI_CLI_VERSION=2.12.6
 # Только exe: упаковка разделена по стадиям, чтобы .deb собирался и без AppImage
-RUN bunx "@tauri-apps/cli@${TAURI_CLI_VERSION}" build --no-bundle --features custom-protocol
+RUN bun x "@tauri-apps/cli@${TAURI_CLI_VERSION}" build --no-bundle --features custom-protocol
 
 # ─── Упаковка .deb ───────────────────────────────────────────────────────────
 FROM cargo-build AS bundle-deb
 ARG TAURI_CLI_VERSION=2.12.6
-RUN bunx "@tauri-apps/cli@${TAURI_CLI_VERSION}" bundle -b deb
+RUN bun x "@tauri-apps/cli@${TAURI_CLI_VERSION}" bundle -b deb
 
 # ─── Упаковка AppImage ───────────────────────────────────────────────────────
 # linuxdeploy скачивается с github.com/tauri-apps/binary-releases на этом шаге
 FROM cargo-build AS bundle-appimage
 ARG TAURI_CLI_VERSION=2.12.6
-RUN bunx "@tauri-apps/cli@${TAURI_CLI_VERSION}" bundle -b appimage
+RUN bun x "@tauri-apps/cli@${TAURI_CLI_VERSION}" bundle -b appimage
 
 # ─── Артефакты для выгрузки (docker build --output) ──────────────────────────
 FROM scratch AS artifacts

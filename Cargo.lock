@@ -1128,6 +1128,7 @@ dependencies = [
  "finflow-core",
  "serde",
  "serde_json",
+ "sqlx",
  "tauri",
  "tauri-build",
  "tauri-plugin-dialog",

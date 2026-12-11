@@ -1,14 +1,35 @@
 import React, { useState } from 'react'
 import { motion } from 'framer-motion'
-import { Wallet, Eye, EyeOff, Lock, ShieldCheck, Loader2, UserPlus, User } from 'lucide-react'
+import {
+  Wallet,
+  Eye,
+  EyeOff,
+  Lock,
+  ShieldCheck,
+  Loader2,
+  UserPlus,
+  User,
+  Import,
+} from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from '@/components/ui/alert-dialog'
+import { importLegacyDatabase, isDesktop, ApiError } from '@/lib/finance/api'
 import { useAuthStore } from '@/lib/finance/auth-store'
 
 type LoginMode = 'login' | 'register'
 
 export function LoginScreen() {
-  const { isFirstLaunch, register, login, isLoading } = useAuthStore()
+  const { isFirstLaunch, register, login, loadAuth, isLoading } = useAuthStore()
   const [mode, setMode] = useState<LoginMode>('login')
   const [name, setName] = useState('')
   const [password, setPasswordValue] = useState('')
@@ -18,6 +39,10 @@ export function LoginScreen() {
   const [error, setError] = useState('')
   const [isShaking, setIsShaking] = useState(false)
   const [isSubmitting, setIsSubmitting] = useState(false)
+  // Импорт базы прежней версии (только в приложении): подтверждение и результат
+  const [isImportConfirmOpen, setIsImportConfirmOpen] = useState(false)
+  const [isImporting, setIsImporting] = useState(false)
+  const [notice, setNotice] = useState('')
 
   // Первый запуск — создание учётной записи администратора (первая запись
   // получает роль администратора на сервере), иначе вход или регистрация
@@ -93,19 +118,51 @@ export function LoginScreen() {
     if (error) setError('')
   }
 
-  const handleSwitchToRegister = () => {
-    setMode('register')
+  const clearForm = () => {
     setName('')
     setPasswordValue('')
     setConfirmPasswordValue('')
+  }
+
+  // Импорт базы прежней версии: файл выбирает диалог десктопа. Успех — база
+  // приложения заменена, данных первого запуска больше нет: обновляем состояние
+  // входа и остаёмся на экране входа под учётной записью прежней версии.
+  // Отмена выбора файла — null: просто закрываем подтверждение.
+  const handleImportConfirm = async () => {
+    setIsImporting(true)
+    setError('')
+    try {
+      const result = await importLegacyDatabase()
+      if (result) {
+        setNotice(
+          `База прежней версии импортирована: пользователей ${result.users}, ` +
+            `счетов ${result.accounts}, операций ${result.transactions}. ` +
+            'Войдите под учётной записью прежней версии'
+        )
+        setMode('login')
+        clearForm()
+        await loadAuth()
+      }
+    } catch (e) {
+      setError(
+        e instanceof ApiError ? e.message : 'Не удалось импортировать базу прежней версии'
+      )
+      triggerShake()
+    } finally {
+      setIsImporting(false)
+      setIsImportConfirmOpen(false)
+    }
+  }
+
+  const handleSwitchToRegister = () => {
+    setMode('register')
+    clearForm()
     setError('')
   }
 
   const handleBackToLogin = () => {
     setMode('login')
-    setName('')
-    setPasswordValue('')
-    setConfirmPasswordValue('')
+    clearForm()
     setError('')
   }
 
@@ -327,6 +384,17 @@ export function LoginScreen() {
               </motion.p>
             )}
 
+            {/* Сообщение о результате импорта базы прежней версии */}
+            {!error && notice && (
+              <motion.p
+                initial={{ opacity: 0, y: -5 }}
+                animate={{ opacity: 1, y: 0 }}
+                className="text-sm text-primary font-medium text-center"
+              >
+                {notice}
+              </motion.p>
+            )}
+
             {/* Submit button */}
             <motion.div
               initial={{ opacity: 0 }}
@@ -375,6 +443,27 @@ export function LoginScreen() {
                 )}
               </motion.div>
             )}
+
+            {/* Импорт базы прежней версии: только на экране первого запуска и
+                только в приложении — в браузере прежней базы нет */}
+            {isCreateAdmin && isDesktop() && (
+              <motion.div
+                initial={{ opacity: 0 }}
+                animate={{ opacity: 1 }}
+                transition={{ delay: 0.9 }}
+                className="pt-1"
+              >
+                <Button
+                  variant="ghost"
+                  onClick={() => { setIsImportConfirmOpen(true) }}
+                  disabled={isSubmitting || isImporting}
+                  className="w-full text-white/40 hover:text-white/70 hover:bg-white/5 gap-2"
+                >
+                  <Import className="size-4" />
+                  Импортировать из прежней версии
+                </Button>
+              </motion.div>
+            )}
           </motion.div>
 
           {/* Footer */}
@@ -388,6 +477,35 @@ export function LoginScreen() {
           </motion.p>
         </motion.div>
       </motion.div>
+
+      {/* Подтверждение импорта базы прежней версии */}
+      <AlertDialog
+        open={isImportConfirmOpen}
+        onOpenChange={(open) => { if (!isImporting) setIsImportConfirmOpen(open) }}
+      >
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>Импортировать базу прежней версии?</AlertDialogTitle>
+            <AlertDialogDescription>
+              Выберите файл базы прежней версии FinFlow (custom.db). Пустая база
+              приложения будет заменена данными прежней версии: учётные записи,
+              счета и операции сохранятся. Вход после импорта — под учётной
+              записью и паролем прежней версии. Исходный файл не изменяется,
+              действие нельзя отменить.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel disabled={isImporting}>Отмена</AlertDialogCancel>
+            <AlertDialogAction
+              onClick={(e) => { e.preventDefault(); void handleImportConfirm() }}
+              disabled={isImporting}
+            >
+              {isImporting && <Loader2 className="size-3.5 mr-1 animate-spin" />}
+              Выбрать файл и импортировать
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
     </div>
   )
 }

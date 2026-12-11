@@ -6,6 +6,7 @@
 use std::path::PathBuf;
 
 use serde_json::{json, Value};
+use sqlx::Connection as _;
 
 use finflow_app::ctx::Ctx;
 use finflow_app::dispatch::AppState;
@@ -30,7 +31,166 @@ async fn desktop() -> Desktop {
         .await
         .unwrap();
     let backups = finflow_app::backups::BackupStore::new(&dir, "0.1.0-test");
-    Desktop::new(AppState::new(Ctx::new(pool), false, backups))
+    Desktop::new(
+        AppState::new(Ctx::new(pool), false, backups),
+        dir.join("finflow.db"),
+    )
+}
+
+/// База прежнего приложения рядом с базой теста (синтетические строки,
+/// пароль в прежнем формате — см. `legacy_import::legacy_test_database`).
+async fn legacy_database(dir: &std::path::Path, prisma_journal: bool, password: &str) -> PathBuf {
+    let source = dir.join("custom.db");
+    finflow_app::legacy_import::legacy_test_database(&source, prisma_journal, password)
+        .await
+        .unwrap();
+    source
+}
+
+#[tokio::test]
+async fn import_legacy_database_switches_state_to_imported_base() {
+    let desktop = desktop().await;
+    let dir = desktop.db_path().parent().unwrap().to_path_buf();
+    let source = legacy_database(&dir, true, "пароль-прежней-базы").await;
+
+    // До импорта пользователей нет: импорт разрешён только на первом запуске
+    let answer = ipc::api_post(&desktop, "getAuth".into(), None)
+        .await
+        .unwrap();
+    assert_eq!(answer["isFirstLaunch"], json!(true));
+
+    // Импорт базы с журналом Prisma: пользователь, счёт и операция на месте
+    let answer = ipc::import_legacy_database(&desktop, source.clone())
+        .await
+        .unwrap();
+    assert_eq!(
+        answer,
+        json!({ "users": 1, "accounts": 1, "transactions": 1 })
+    );
+
+    // Состояние переключено на новый пул: вход под учётной записью прежней базы
+    // работает (прежний хеш пароля принят) — старый пул закрыт ядром, и такой
+    // ответ возможен только на заменённой базе
+    let body = json!({ "name": "admin", "password": "пароль-прежней-базы" });
+    let answer = ipc::auth_login(&desktop, Some(body)).await.unwrap();
+    assert_eq!(answer["user"]["name"], json!("admin"));
+    let me = ipc::auth_me(&desktop).await.unwrap();
+    assert_eq!(me["user"]["name"], json!("admin"));
+    // Данные импортированной базы доступны через общий маршрутизатор
+    let answer = ipc::api_post(&desktop, "getAccounts".into(), None)
+        .await
+        .unwrap();
+    assert_eq!(answer["accounts"].as_array().unwrap().len(), 1);
+    assert_eq!(answer["accounts"][0]["name"], json!("Прежний счёт"));
+
+    // Повторный импорт отныне запрещён: пользователь создан
+    let error = ipc::import_legacy_database(&desktop, source.clone())
+        .await
+        .unwrap_err();
+    assert_eq!(
+        (error.status, error.message.as_str()),
+        (
+            409,
+            "Импорт возможен только до создания первой учётной записи"
+        )
+    );
+}
+
+#[tokio::test]
+async fn import_legacy_format_database_without_prisma_journal() {
+    let desktop = desktop().await;
+    let dir = desktop.db_path().parent().unwrap().to_path_buf();
+    let source = legacy_database(&dir, false, "пароль-старого-формата").await;
+
+    // Старый формат (без журнала Prisma) принят мигратором
+    let answer = ipc::import_legacy_database(&desktop, source).await.unwrap();
+    assert_eq!(answer["users"], json!(1));
+    assert_eq!(answer["accounts"], json!(1));
+    assert_eq!(answer["transactions"], json!(1));
+
+    // Вход под учётной записью прежней базы, журнал построен — остаток счёта
+    // совпадает с прежним (вводный остаток объясняет разницу проводок)
+    let body = json!({ "name": "admin", "password": "пароль-старого-формата" });
+    ipc::auth_login(&desktop, Some(body)).await.unwrap();
+    let answer = ipc::api_post(&desktop, "getAccounts".into(), None)
+        .await
+        .unwrap();
+    assert_eq!(answer["accounts"][0]["balance"], json!(1250.5));
+}
+
+#[tokio::test]
+async fn import_is_rejected_when_user_already_created() {
+    let desktop = desktop().await;
+    let dir = desktop.db_path().parent().unwrap().to_path_buf();
+    let source = legacy_database(&dir, true, "пароль-прежней-базы").await;
+    register(&desktop, "admin").await;
+
+    let error = ipc::import_legacy_database(&desktop, source.clone())
+        .await
+        .unwrap_err();
+    assert_eq!(
+        (error.status, error.message.as_str()),
+        (
+            409,
+            "Импорт возможен только до создания первой учётной записи"
+        )
+    );
+    // Состояние приложения не меняется: сессия открыта, данные доступны
+    let me = ipc::auth_me(&desktop).await.unwrap();
+    assert_eq!(me["user"]["name"], json!("admin"));
+    let answer = ipc::api_post(&desktop, "getAuth".into(), None)
+        .await
+        .unwrap();
+    assert_eq!(answer["user"]["name"], json!("admin"));
+}
+
+#[tokio::test]
+async fn import_of_wrong_schema_file_keeps_base_untouched() {
+    let desktop = desktop().await;
+    let dir = desktop.db_path().parent().unwrap().to_path_buf();
+
+    // SQLite-файл без таблиц прежнего приложения — не база прежней версии
+    let source = dir.join("notes.db");
+    let mut conn = sqlx::SqliteConnection::connect_with(
+        &sqlx::sqlite::SqliteConnectOptions::new()
+            .filename(&source)
+            .create_if_missing(true),
+    )
+    .await
+    .unwrap();
+    sqlx::query("CREATE TABLE notes (id INTEGER PRIMARY KEY, title TEXT)")
+        .execute(&mut conn)
+        .await
+        .unwrap();
+    let _ = conn.close().await;
+
+    let error = ipc::import_legacy_database(&desktop, source.clone())
+        .await
+        .unwrap_err();
+    assert_eq!(error.status, 400);
+    assert!(
+        error.message.contains("нет таблиц прежнего приложения"),
+        "{}",
+        error.message
+    );
+
+    // Состояние приложения не меняется: пул тот же, первого пользователя нет,
+    // импорт правильной базы после отказа по-прежнему работает
+    let error = ipc::api_get(&desktop, "/api/data").await.unwrap_err();
+    assert_eq!(
+        (error.status, error.message.as_str()),
+        (401, "Требуется вход")
+    );
+    let answer = ipc::api_post(&desktop, "getAuth".into(), None)
+        .await
+        .unwrap();
+    assert_eq!(answer["isFirstLaunch"], json!(true));
+
+    let source = legacy_database(&dir, true, "пароль-прежней-базы").await;
+    let answer = ipc::import_legacy_database(&desktop, source).await.unwrap();
+    assert_eq!(answer["users"], json!(1));
+    let body = json!({ "name": "admin", "password": "пароль-прежней-базы" });
+    ipc::auth_login(&desktop, Some(body)).await.unwrap();
 }
 
 /// Регистрирует `name` и убеждается, что сессия открылась.
