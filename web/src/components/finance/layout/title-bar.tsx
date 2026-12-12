@@ -6,7 +6,7 @@ import { cn } from '@/lib/utils'
 
 /**
  * Своя панель заголовка окна Tauri (R5-3): иконка приложения, название
- * «FinFlow», область перетаскивания и кнопки «свернуть», «развернуть /
+ * «FinStat», область перетаскивания и кнопки «свернуть», «развернуть /
  * восстановить», «закрыть». Поведение как у системной панели: перетаскивание
  * за любое место вне кнопок, двойной щелчок — развернуть или восстановить,
  * вид кнопки разворота следует состоянию окна. Панель следует теме
@@ -15,7 +15,7 @@ import { cn } from '@/lib/utils'
  *
  * В браузере панели нет: компонент возвращает null. В окне панель задаёт
  * класс `has-window-titlebar` на <html> — от него зависит переменная
- * `--finflow-titlebar-h` (см. globals.css), на которую опирается раскладка,
+ * `--finstat-titlebar-h` (см. globals.css), на которую опирается раскладка,
  * чтобы содержимое не оказалось под панелью.
  */
 
@@ -115,7 +115,7 @@ export function WindowTitleBar() {
         <div className="flex size-4.5 shrink-0 items-center justify-center rounded-md bg-gradient-to-br from-primary to-primary/70 text-primary-foreground">
           <Wallet className="size-3" strokeWidth={2.4} />
         </div>
-        <span className="text-xs font-semibold tracking-tight">FinFlow</span>
+        <span className="text-xs font-semibold tracking-tight">FinStat</span>
       </div>
 
       {/* Остальное место панели — область перетаскивания (обработчики на header) */}

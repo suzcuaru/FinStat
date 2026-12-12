@@ -181,12 +181,12 @@ export function NotificationBell() {
 
   const navigateToBudgets = () => {
     setOpen(false)
-    window.dispatchEvent(new CustomEvent('finflow-navigate', { detail: 'budgets' }))
+    window.dispatchEvent(new CustomEvent('finstat-navigate', { detail: 'budgets' }))
   }
 
   const navigateToAccounts = () => {
     setOpen(false)
-    window.dispatchEvent(new CustomEvent('finflow-navigate', { detail: 'accounts' }))
+    window.dispatchEvent(new CustomEvent('finstat-navigate', { detail: 'accounts' }))
   }
 
   const budgetStatusBadge = (status: BudgetNotification['status']) => {

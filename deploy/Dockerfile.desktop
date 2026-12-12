@@ -1,5 +1,5 @@
 # syntax=docker/dockerfile:1
-# Образ сборки десктопа FinFlow для Linux: интерфейс (Bun) и приложение (Rust + GTK/WebKitGTK),
+# Образ сборки десктопа FinStat для Linux: интерфейс (Bun) и приложение (Rust + GTK/WebKitGTK),
 # затем упаковка в .deb и AppImage инструментами Tauri CLI. Сервер и его зависимости не строятся.
 # Выгрузка артефактов: docker build -f deploy/Dockerfile.desktop --target artifacts
 #   --output type=local,dest=<каталог> .  (обёртка scripts/package-docker.sh / .bat)

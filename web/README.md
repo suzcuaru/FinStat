@@ -1,6 +1,6 @@
-# FinFlow — веб-интерфейс (Vite SPA)
+# FinStat — веб-интерфейс (Vite SPA)
 
-Интерфейс персонального финансового дашборда FinFlow: React 19 + TypeScript +
+Интерфейс персонального финансового дашборда FinStat: React 19 + TypeScript +
 Tailwind 4 + shadcn/ui + Zustand. Перенесён из старого приложения Next.js
 (`legacy/src`) без изменений дизайна и поведения.
 
@@ -30,7 +30,7 @@ bun run test       # тесты (bun test, каталог tests/)
 Пример: сервер на другом хосте —
 
 ```bash
-echo 'VITE_API_BASE_URL=https://finflow.example.com' > .env.local
+echo 'VITE_API_BASE_URL=https://finstat.example.com' > .env.local
 bun run build
 ```
 

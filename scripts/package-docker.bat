@@ -1,5 +1,5 @@
 @echo off
-rem Упаковка десктопа FinFlow для Linux в контейнере (deploy/Dockerfile.desktop):
+rem Упаковка десктопа FinStat для Linux в контейнере (deploy/Dockerfile.desktop):
 rem .deb и AppImage выгружаются из образа в локальный каталог.
 rem Использование: scripts\package-docker.bat [каталог вывода] (по умолчанию target\desktop-linux)
 rem Требует Docker с BuildKit (docker build --output).

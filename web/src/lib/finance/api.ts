@@ -18,11 +18,11 @@ import { useAuthStore } from './auth-store'
  */
 export const API_BASE_URL: string = (import.meta.env.VITE_API_BASE_URL as string | undefined) ?? ''
 
-/** Событие об истекшей сессии (префикс finflow-, как у прочих событий приложения) */
-export const FINFLOW_SESSION_EXPIRED_EVENT = 'finflow-session-expired'
+/** Событие об истекшей сессии (префикс finstat-, как у прочих событий приложения) */
+export const FINSTAT_SESSION_EXPIRED_EVENT = 'finstat-session-expired'
 
 /** Событие «сервер в режиме обслуживания (восстановление из копии)», detail: { message } */
-export const FINFLOW_MAINTENANCE_EVENT = 'finflow-maintenance'
+export const FINSTAT_MAINTENANCE_EVENT = 'finstat-maintenance'
 
 /** Окно Tauri: команды уходят через IPC, а не HTTP (см. src-tauri/src/lib.rs) */
 const isTauri: boolean =
@@ -42,14 +42,14 @@ export class ApiError extends Error {
 function handleUnauthorized(): void {
   useAuthStore.getState().sessionExpired()
   if (typeof window !== 'undefined') {
-    window.dispatchEvent(new CustomEvent(FINFLOW_SESSION_EXPIRED_EVENT))
+    window.dispatchEvent(new CustomEvent(FINSTAT_SESSION_EXPIRED_EVENT))
   }
 }
 
 function handleMaintenance(message: string): void {
   if (typeof window !== 'undefined') {
     window.dispatchEvent(
-      new CustomEvent(FINFLOW_MAINTENANCE_EVENT, { detail: { message } })
+      new CustomEvent(FINSTAT_MAINTENANCE_EVENT, { detail: { message } })
     )
   }
 }
@@ -248,7 +248,7 @@ export interface LegacyImportResult {
  */
 export async function importLegacyDatabase(): Promise<LegacyImportResult | null> {
   if (!isTauri) {
-    throw new ApiError(400, 'Импорт прежней базы доступен только в приложении FinFlow')
+    throw new ApiError(400, 'Импорт прежней базы доступен только в приложении FinStat')
   }
   try {
     return await invoke<LegacyImportResult | null>('import_legacy_database', {})

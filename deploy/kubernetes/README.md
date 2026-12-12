@@ -1,12 +1,12 @@
-# FinFlow в Kubernetes
+# FinStat в Kubernetes
 
-Один файл с манифестами: `finflow.yaml`. Полное описание — `docs/11-deploy.md`.
+Один файл с манифестами: `finstat.yaml`. Полное описание — `docs/11-deploy.md`.
 
 ## Перед применением
 
-1. Собрать образ и заменить в `finflow.yaml` `image` на свой адрес:
-   `docker build -f deploy/Dockerfile -t <реестр>/finflow-server:<версия> .`
-2. Задать ключ шифрования секретов в Secret (`FINFLOW_SECRET`, 32 случайных байта):
+1. Собрать образ и заменить в `finstat.yaml` `image` на свой адрес:
+   `docker build -f deploy/Dockerfile -t <реестр>/finstat-server:<версия> .`
+2. Задать ключ шифрования секретов в Secret (`FINSTAT_SECRET`, 32 случайных байта):
    `head -c 32 /dev/urandom | base64`
 3. Указать свой домен в Ingress и класс контроллера (`ingressClassName`); при другом контроллере —
    заменить аннотации.
@@ -16,8 +16,8 @@
 
 ```sh
 kubectl apply -f deploy/kubernetes/
-kubectl -n finflow rollout status deploy/finflow
-kubectl -n finflow port-forward svc/finflow 8080:80
+kubectl -n finstat rollout status deploy/finstat
+kubectl -n finstat port-forward svc/finstat 8080:80
 curl http://127.0.0.1:8080/api/health
 ```
 
@@ -32,13 +32,13 @@ curl http://127.0.0.1:8080/api/health
 ## Команды в контейнере
 
 ```sh
-kubectl -n finflow exec deploy/finflow -- finflow-server check
-kubectl -n finflow exec deploy/finflow -- finflow-server migrate
-kubectl -n finflow exec deploy/finflow -- finflow-server backup create
+kubectl -n finstat exec deploy/finstat -- finstat-server check
+kubectl -n finstat exec deploy/finstat -- finstat-server migrate
+kubectl -n finstat exec deploy/finstat -- finstat-server backup create
 ```
 
 Пароль администратора сбрасывается так (не попадает в историю команд):
 
 ```sh
-kubectl -n finflow exec deploy/finflow -- env FINFLOW_NEW_PASSWORD='<новый пароль>' finflow-server admin set-password <имя>
+kubectl -n finstat exec deploy/finstat -- env FINSTAT_NEW_PASSWORD='<новый пароль>' finstat-server admin set-password <имя>
 ```

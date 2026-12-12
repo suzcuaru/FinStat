@@ -1,4 +1,4 @@
-//! Каркас десктопа FinFlow: каталог данных, запуск, сессия в памяти и команды IPC.
+//! Каркас десктопа FinStat: каталог данных, запуск, сессия в памяти и команды IPC.
 //! Контракт — `agent-ctx/R5-DESKTOP-CONTRACT.md`, раздел 3в: IPC — зеркало HTTP
 //! (`docs/04-api-contract.md`, раздел 5), те же тела и ответы, ошибка — `{ status, message }`.
 
@@ -8,14 +8,14 @@ use serde::Serialize;
 use serde_json::{json, Value};
 use tauri::{AppHandle, Manager, State, WebviewUrl, WebviewWindowBuilder};
 
-use finflow_app::auth::UserRow;
-use finflow_app::dispatch::AppState;
-use finflow_app::{auth, ctx::Ctx, AppError};
+use finstat_app::auth::UserRow;
+use finstat_app::dispatch::AppState;
+use finstat_app::{auth, ctx::Ctx, AppError};
 
 /// Заголовок окна (виден в панели задач и Alt-Tab; в самом окне своя панель
 /// заголовка — компонент `WindowTitleBar` интерфейса). Размеры — R5-3:
 /// базовый 1120×720, минимальный 820×560 (пожелание владельца 12.12.2026).
-const WINDOW_TITLE: &str = "FinFlow — Финансовый дашборд";
+const WINDOW_TITLE: &str = "FinStat — Финансовый дашборд";
 const WINDOW_SIZE: (f64, f64) = (1120.0, 720.0);
 const WINDOW_MIN_SIZE: (f64, f64) = (820.0, 560.0);
 
@@ -134,15 +134,15 @@ fn body_object(action: &str, payload: Option<Value>) -> Result<Value, AppError> 
 }
 
 pub mod ipc {
-    //! Логика команд IPC — зеркало обработчиков HTTP в `finflow-server`, общие сценарии.
+    //! Логика команд IPC — зеркало обработчиков HTTP в `finstat-server`, общие сценарии.
 
     use std::path::PathBuf;
 
     use super::{body_object, client_key, Ctx, Desktop};
-    use finflow_app::backups::actions::is_backup_action;
-    use finflow_app::backups::MAINTENANCE_MESSAGE;
-    use finflow_app::dispatch::{dispatch, AppState};
-    use finflow_app::{auth, AppError};
+    use finstat_app::backups::actions::is_backup_action;
+    use finstat_app::backups::MAINTENANCE_MESSAGE;
+    use finstat_app::dispatch::{dispatch, AppState};
+    use finstat_app::{auth, AppError};
     use serde_json::{json, Value};
 
     /// Режим обслуживания не возникает в десктопе (восстановление копий не реализовано),
@@ -189,7 +189,7 @@ pub mod ipc {
         match path {
             "/api/data" => {
                 let user = desktop.current_user().ok_or_else(AppError::unauthorized)?;
-                finflow_app::store::full_data(&app.ctx.pool, &user).await
+                finstat_app::store::full_data(&app.ctx.pool, &user).await
             }
             other => Err(AppError::new(404, format!("Неизвестный маршрут: {other}"))),
         }
@@ -202,7 +202,7 @@ pub mod ipc {
         let key = client_key();
         if app
             .login_limiter
-            .is_blocked(&key, finflow_app::ctx::now_ms())
+            .is_blocked(&key, finstat_app::ctx::now_ms())
         {
             return Err(AppError::new(
                 429,
@@ -221,7 +221,7 @@ pub mod ipc {
             Some(fields) => fields,
             // Как на HTTP: неполное тело считается попыткой входа
             None => {
-                app.login_limiter.record(&key, finflow_app::ctx::now_ms());
+                app.login_limiter.record(&key, finstat_app::ctx::now_ms());
                 return Err(AppError::bad_request("Укажите имя и пароль"));
             }
         };
@@ -233,7 +233,7 @@ pub mod ipc {
                 Ok(json!({ "user": outcome.user }))
             }
             Err(error) => {
-                app.login_limiter.record(&key, finflow_app::ctx::now_ms());
+                app.login_limiter.record(&key, finstat_app::ctx::now_ms());
                 Err(error)
             }
         }
@@ -247,7 +247,7 @@ pub mod ipc {
         let key = client_key();
         if app
             .register_limiter
-            .is_blocked(&key, finflow_app::ctx::now_ms())
+            .is_blocked(&key, finstat_app::ctx::now_ms())
         {
             return Err(AppError::new(
                 429,
@@ -256,7 +256,7 @@ pub mod ipc {
         }
         // Лимитируются все запросы регистрации, не только неудачные — как на HTTP
         app.register_limiter
-            .record(&key, finflow_app::ctx::now_ms());
+            .record(&key, finstat_app::ctx::now_ms());
         let value = match body {
             Some(value) if value.is_object() => value,
             _ => return Err(AppError::bad_request("Некорректный JSON")),
@@ -295,9 +295,9 @@ pub mod ipc {
     }
 
     /// Импорт базы прежней версии вместо пустой базы десктопа
-    /// (`finflow_app::legacy_import`, контракт раздел 3е): файл прежней базы
+    /// (`finstat_app::legacy_import`, контракт раздел 3е): файл прежней базы
     /// проверяется и мигрирует в сторонке, и только после успеха заменяет
-    /// `finflow.db`. Импорт возможен только до первой учётной записи.
+    /// `finstat.db`. Импорт возможен только до первой учётной записи.
     ///
     /// После успеха пул старой базы закрыт ядром: база открывается заново
     /// и подменяет состояние приложения. Сессии нет — вход под учётной записью
@@ -321,13 +321,13 @@ pub mod ipc {
         let (answer, pool) = tauri::async_runtime::spawn_blocking(move || {
             tauri::async_runtime::block_on(async move {
                 let outcome =
-                    finflow_app::legacy_import::import_legacy_database(&app_db, &pool, &source)
+                    finstat_app::legacy_import::import_legacy_database(&app_db, &pool, &source)
                         .await?;
                 // Файл базы заменён, пул старой базы закрыт ядром: открываем её заново
-                let (pool, _) = finflow_core::open_and_migrate(&app_db).await.map_err(|e| {
+                let (pool, _) = finstat_core::open_and_migrate(&app_db).await.map_err(|e| {
                     AppError::internal(format!(
                         "База прежней версии импортирована, но приложение не смогло \
-                                 её открыть. Перезапустите FinFlow: {e}"
+                                 её открыть. Перезапустите FinStat: {e}"
                     ))
                 })?;
                 eprintln!(
@@ -402,7 +402,7 @@ async fn pick_legacy_source(app: &AppHandle) -> Result<Option<PathBuf>, AppError
         tokio::sync::oneshot::channel::<Option<tauri_plugin_dialog::FilePath>>();
     app.dialog()
         .file()
-        .add_filter("База данных FinFlow", &["db"])
+        .add_filter("База данных FinStat", &["db"])
         .pick_file(move |file| {
             let _ = sender.send(file);
         });
@@ -443,34 +443,33 @@ async fn import_legacy_database(
 // ─── Запуск ─────────────────────────────────────────────────────────────────
 
 /// Каталог данных по платформе (`docs/01-architecture.md`, раздел 6):
-/// Windows — `%APPDATA%\FinFlow`, Linux — `~/.local/share/finflow`.
+/// Windows — `%APPDATA%\FinStat`, Linux — `~/.local/share/finstat`.
 ///
 /// Отладочные сборки (без компоненты `custom-protocol`) могут переназначить
-/// каталог переменной окружения `FINFLOW_DESKTOP_DATA_DIR` — чтобы проверки
+/// каталог переменной окружения `FINSTAT_DESKTOP_DATA_DIR` — чтобы проверки
 /// запуска шли на временной базе, а не в настоящем каталоге данных.
 /// В сборке с интерфейсом (custom-protocol) переменная игнорируется.
 fn data_root(handle: &tauri::AppHandle) -> Result<PathBuf, String> {
     #[cfg(not(feature = "custom-protocol"))]
-    if let Ok(dir) = std::env::var("FINFLOW_DESKTOP_DATA_DIR") {
+    if let Some(dir) = finstat_app::compat::env_var("FINSTAT_DESKTOP_DATA_DIR") {
         if !dir.trim().is_empty() {
             return Ok(PathBuf::from(dir));
         }
     }
     let base = handle.path().data_dir().map_err(|e| e.to_string())?;
-    let dir = if cfg!(target_os = "windows") {
-        "FinFlow"
-    } else {
-        "finflow"
-    };
-    Ok(base.join(dir))
+    // Совместимость R5-5: старый каталог данных переносится на место нового до открытия базы.
+    Ok(finstat_app::compat::migrate_data_dir(
+        &base,
+        cfg!(target_os = "windows"),
+    ))
 }
 
 /// База: Windows хранит её в подкаталоге `data`, Linux — прямо в каталоге приложения.
 fn database_path(root: &std::path::Path) -> PathBuf {
     if cfg!(target_os = "windows") {
-        root.join("data").join("finflow.db")
+        root.join("data").join("finstat.db")
     } else {
-        root.join("finflow.db")
+        root.join("finstat.db")
     }
 }
 
@@ -480,8 +479,8 @@ fn fail(app: &tauri::App, message: String) -> Result<(), Box<dyn std::error::Err
     use tauri_plugin_dialog::{DialogExt, MessageDialogKind};
     eprintln!("Ошибка: {message}");
     app.dialog()
-        .message(format!("FinFlow не запущен.\n\n{message}"))
-        .title("FinFlow")
+        .message(format!("FinStat не запущен.\n\n{message}"))
+        .title("FinStat")
         .kind(MessageDialogKind::Error)
         .blocking_show();
     std::process::exit(1);
@@ -517,9 +516,9 @@ fn setup(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Error>> {
         if let Some(parent) = db_path.parent() {
             std::fs::create_dir_all(parent)?;
         }
-        let (pool, report) = finflow_core::open_and_migrate(&db_path).await?;
-        let prepared = finflow_app::store::prepare_ledgers(&pool).await?;
-        finflow_app::startup::startup_check(&pool).await?;
+        let (pool, report) = finstat_core::open_and_migrate(&db_path).await?;
+        let prepared = finstat_app::store::prepare_ledgers(&pool).await?;
+        finstat_app::startup::startup_check(&pool).await?;
         Ok::<_, Box<dyn std::error::Error>>((pool, report, prepared))
     });
     let (pool, report, prepared) = match startup {
@@ -541,11 +540,13 @@ fn setup(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Error>> {
         eprintln!("Журнал построен для пользователей: {prepared}");
     }
     // Копии: `<каталог данных>/backups/app` — та же структура, что у сервера
-    let backups = finflow_app::backups::BackupStore::new(root, env!("CARGO_PKG_VERSION"));
+    let backups = finstat_app::backups::BackupStore::new(root, env!("CARGO_PKG_VERSION"));
     app.manage(Desktop::new(
         AppState::new(Ctx::new(pool), false, backups),
         db_path,
     ));
+    // Совместимость R5-5: профиль окна WebView2 переносится до создания окна.
+    finstat_app::compat::migrate_webview_profile();
     WebviewWindowBuilder::new(app, "main", WebviewUrl::default())
         .title(WINDOW_TITLE)
         .inner_size(WINDOW_SIZE.0, WINDOW_SIZE.1)

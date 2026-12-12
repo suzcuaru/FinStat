@@ -1,5 +1,5 @@
 #!/usr/bin/env sh
-# Упаковка десктопа FinFlow для Linux: .deb и AppImage через Tauri CLI (bunx).
+# Упаковка десктопа FinStat для Linux: .deb и AppImage через Tauri CLI (bunx).
 # На Linux нужны зависимости Tauri (см. deploy/Dockerfile.desktop); на машине без
 # Linux сборка идёт в контейнере — scripts/package-docker.sh.
 # Использование: scripts/package.sh [--skip-web] [аргументы tauri build]

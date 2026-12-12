@@ -16,8 +16,8 @@ if exist web\package.json (
   call bun run build || (popd & exit /b 1)
   popd
   rem Десктоп собирается после интерфейса: exe встраивает web\dist (custom-protocol)
-  echo === cargo build --release -p finflow-desktop --features custom-protocol ===
-  call cargo build --release -p finflow-desktop --features custom-protocol || exit /b 1
+  echo === cargo build --release -p finstat-desktop --features custom-protocol ===
+  call cargo build --release -p finstat-desktop --features custom-protocol || exit /b 1
 )
 echo OK build finished
 exit /b 0

@@ -1,0 +1,32 @@
+[package]
+name = "finstat-app"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish = false
+license.workspace = true
+
+[dependencies]
+finstat-core = { path = "../finstat-core" }
+serde = { workspace = true }
+serde_json = { workspace = true }
+thiserror = { workspace = true }
+tokio = { workspace = true }
+sqlx = { version = "0.8", default-features = false, features = ["runtime-tokio", "sqlite"] }
+chrono = { version = "0.4", features = ["clock"] }
+scrypt = { version = "0.11", default-features = false }
+base64 = "0.22"
+sha2 = "0.10"
+rand = "0.9"
+uuid = { version = "1", features = ["v4"] }
+regex = "1"
+reqwest = { version = "0.12", default-features = false, features = ["rustls-tls"] }
+aes-gcm = "0.10"
+chrono-tz = "0.10"
+suppaftp = { version = "13.1.0", features = ["deprecated", "tokio-rustls-ring"] }
+rustls = { version = "0.23.47", default-features = false, features = ["ring", "std", "tls12", "logging"] }
+tokio-rustls = { version = "0.26.6", default-features = false, features = ["ring", "tls12", "logging"] }
+
+[features]
+# Тестовая база прежнего приложения (`legacy_import::legacy_test_database`) для тестов других крейтов.
+test-support = []

@@ -7,9 +7,9 @@ import { useAuthStore } from '@/lib/finance/auth-store'
 const ONBOARDING_STEPS = [
   {
     icon: Wallet,
-    title: 'Добро пожаловать в FinFlow!',
+    title: 'Добро пожаловать в FinStat!',
     description:
-      'FinFlow — ваш персональный финансовый менеджер. Отслеживайте доходы и расходы, управляйте бюджетами и достигайте финансовых целей — всё в одном приложении.',
+      'FinStat — ваш персональный финансовый менеджер. Отслеживайте доходы и расходы, управляйте бюджетами и достигайте финансовых целей — всё в одном приложении.',
     color: 'from-primary to-primary/70',
     bgGlow: 'bg-primary/15',
   },

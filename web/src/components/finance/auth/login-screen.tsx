@@ -169,7 +169,7 @@ export function LoginScreen() {
   if (isLoading) {
     return (
       // app-viewport: слой начинается под панелью заголовка окна Tauri
-      // (--finflow-titlebar-h, см. globals.css); в браузере смещения нет
+      // (--finstat-titlebar-h, см. globals.css); в браузере смещения нет
       <div className="app-viewport fixed inset-0 flex items-center justify-center bg-background">
         <div className="flex flex-col items-center gap-4">
           <div className="h-16 w-16 rounded-2xl bg-primary/10 animate-pulse" />
@@ -247,7 +247,7 @@ export function LoginScreen() {
               animate={{ opacity: 1 }}
               transition={{ delay: 0.4 }}
             >
-              FinFlow
+              FinStat
             </motion.h1>
             <motion.p
               className="mt-2 text-sm text-white/50 text-center"
@@ -489,7 +489,7 @@ export function LoginScreen() {
           <AlertDialogHeader>
             <AlertDialogTitle>Импортировать базу прежней версии?</AlertDialogTitle>
             <AlertDialogDescription>
-              Выберите файл базы прежней версии FinFlow (custom.db). Пустая база
+              Выберите файл базы прежней версии (custom.db). Пустая база
               приложения будет заменена данными прежней версии: учётные записи,
               счета и операции сохранятся. Вход после импорта — под учётной
               записью и паролем прежней версии. Исходный файл не изменяется,

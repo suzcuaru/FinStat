@@ -49,7 +49,7 @@
   --radius: 0.625rem;
   --primary-rgb: 16, 185, 129;
   /* Высота панели заголовка окна Tauri; в браузере панели нет — ноль (R5-3) */
-  --finflow-titlebar-h: 0px;
+  --finstat-titlebar-h: 0px;
   --background: oklch(0.985 0.003 100);
   --foreground: oklch(0.145 0.005 250);
   --card: oklch(0.99 0.003 100);
@@ -696,12 +696,12 @@ input, textarea, select {
 /* В окне приложения (класс ставит WindowTitleBar на <html>) панель занимает
    верх окна — h-8 = 2rem; в браузере переменная остаётся нулём */
 html.has-window-titlebar {
-  --finflow-titlebar-h: 2rem;
+  --finstat-titlebar-h: 2rem;
 }
 
 /* Полноэкранные слои приложения (заставка, вход, загрузка, обслуживание)
    начинаются под панелью. Правило вне @layer: должно перекрывать top: 0
    из утилиты inset-0 */
 .app-viewport {
-  top: var(--finflow-titlebar-h);
+  top: var(--finstat-titlebar-h);
 }

@@ -1,6 +1,6 @@
 [workspace]
 resolver = "2"
-members = ["crates/finflow-core", "crates/finflow-app", "crates/finflow-ai", "crates/finflow-server", "src-tauri"]
+members = ["crates/finstat-core", "crates/finstat-app", "crates/finstat-ai", "crates/finstat-server", "src-tauri"]
 
 [workspace.package]
 version = "0.1.0"

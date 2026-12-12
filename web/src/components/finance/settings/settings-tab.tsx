@@ -242,12 +242,12 @@ const GOOGLE_FONT_URLS: Record<string, string> = {
 function loadGoogleFont(fontName: string) {
   const url = GOOGLE_FONT_URLS[fontName]
   if (!url) return
-  const existing = document.querySelector(`link[data-finflow-font="${fontName}"]`)
+  const existing = document.querySelector(`link[data-finstat-font="${fontName}"]`)
   if (existing) return
   const link = document.createElement('link')
   link.rel = 'stylesheet'
   link.href = url
-  link.setAttribute('data-finflow-font', fontName)
+  link.setAttribute('data-finstat-font', fontName)
   document.head.appendChild(link)
 }
 
@@ -993,20 +993,20 @@ export function SettingsTab() {
   // Currency state — persisted to localStorage
   const [baseCurrency, setBaseCurrency] = useState<string>(() => {
     if (typeof window === 'undefined') return 'RUB'
-    return localStorage.getItem('finflow-base-currency') || 'RUB'
+    return localStorage.getItem('finstat-base-currency') || 'RUB'
   })
   const [currencyConverterEnabled, setCurrencyConverterEnabled] = useState<boolean>(() => {
     if (typeof window === 'undefined') return false
-    return localStorage.getItem('finflow-currency-enabled') === 'true'
+    return localStorage.getItem('finstat-currency-enabled') === 'true'
   })
 
   // Persist currency settings to localStorage + DB
   React.useEffect(() => {
-    localStorage.setItem('finflow-currency-enabled', String(currencyConverterEnabled))
+    localStorage.setItem('finstat-currency-enabled', String(currencyConverterEnabled))
     persistSetting('currency-enabled', String(currencyConverterEnabled))
   }, [currencyConverterEnabled])
   React.useEffect(() => {
-    localStorage.setItem('finflow-base-currency', baseCurrency)
+    localStorage.setItem('finstat-base-currency', baseCurrency)
     persistSetting('base-currency', baseCurrency)
   }, [baseCurrency])
 
@@ -1030,68 +1030,68 @@ export function SettingsTab() {
   // ─── General settings state ──────────────────────────────────
   const [defaultTab, setDefaultTab] = useState<string>(() => {
     if (typeof window === 'undefined') return 'dashboard'
-    return localStorage.getItem('finflow-default-tab') || 'dashboard'
+    return localStorage.getItem('finstat-default-tab') || 'dashboard'
   })
   const [transactionPeriodSetting, setTransactionPeriodSetting] = useState<string>(() => {
     if (typeof window === 'undefined') return 'this-month'
-    return localStorage.getItem('finflow-transaction-period') || 'this-month'
+    return localStorage.getItem('finstat-transaction-period') || 'this-month'
   })
   const [numberFormat, setNumberFormat] = useState<string>(() => {
     if (typeof window === 'undefined') return 'russian'
-    return localStorage.getItem('finflow-number-format') || 'russian'
+    return localStorage.getItem('finstat-number-format') || 'russian'
   })
   const [dateFormat, setDateFormat] = useState<string>(() => {
     if (typeof window === 'undefined') return 'dd.mm.yyyy'
-    return localStorage.getItem('finflow-date-format') || 'dd.mm.yyyy'
+    return localStorage.getItem('finstat-date-format') || 'dd.mm.yyyy'
   })
   const [weekStart, setWeekStart] = useState<string>(() => {
     if (typeof window === 'undefined') return 'monday'
-    return localStorage.getItem('finflow-week-start') || 'monday'
+    return localStorage.getItem('finstat-week-start') || 'monday'
   })
   const [confirmDelete, setConfirmDelete] = useState<boolean>(() => {
     if (typeof window === 'undefined') return true
-    return localStorage.getItem('finflow-confirm-delete') !== 'false'
+    return localStorage.getItem('finstat-confirm-delete') !== 'false'
   })
 
   // ─── Notifications settings state ─────────────────────────────
   const [budgetNotifications, setBudgetNotifications] = useState<boolean>(() => {
     if (typeof window === 'undefined') return true
-    return localStorage.getItem('finflow-budget-notifications') !== 'false'
+    return localStorage.getItem('finstat-budget-notifications') !== 'false'
   })
   const [creditReminders, setCreditReminders] = useState<boolean>(() => {
     if (typeof window === 'undefined') return true
-    return localStorage.getItem('finflow-credit-reminders') !== 'false'
+    return localStorage.getItem('finstat-credit-reminders') !== 'false'
   })
   const [reminderDays, setReminderDays] = useState<string>(() => {
     if (typeof window === 'undefined') return '7'
-    return localStorage.getItem('finflow-reminder-days') || '7'
+    return localStorage.getItem('finstat-reminder-days') || '7'
   })
   const [notificationSound, setNotificationSound] = useState<boolean>(() => {
     if (typeof window === 'undefined') return false
-    return localStorage.getItem('finflow-notification-sound') === 'true'
+    return localStorage.getItem('finstat-notification-sound') === 'true'
   })
 
   // Typography state — initialize from localStorage
   const [fontSize, setFontSize] = useState<number>(() => {
     if (typeof window === 'undefined') return 16
-    const saved = localStorage.getItem('finflow-font-size')
+    const saved = localStorage.getItem('finstat-font-size')
     return saved ? parseInt(saved, 10) : 16
   })
 
   const [uiScale, setUiScale] = useState<number>(() => {
     if (typeof window === 'undefined') return 100
-    const saved = localStorage.getItem('finflow-ui-scale')
+    const saved = localStorage.getItem('finstat-ui-scale')
     return saved ? parseInt(saved, 10) : 100
   })
 
   const [fontFamily, setFontFamily] = useState<string>(() => {
     if (typeof window === 'undefined') return 'system'
-    return localStorage.getItem('finflow-font-family') || 'system'
+    return localStorage.getItem('finstat-font-family') || 'system'
   })
 
   const [customFontName, setCustomFontName] = useState<string | null>(() => {
     if (typeof window === 'undefined') return null
-    return localStorage.getItem('finflow-custom-font-name')
+    return localStorage.getItem('finstat-custom-font-name')
   })
 
   const customFontInputRef = useRef<HTMLInputElement>(null)
@@ -1100,7 +1100,7 @@ export function SettingsTab() {
   const [activeAccentHue, setActiveAccentHue] = useState<number>(() => {
     if (typeof window === 'undefined') return 155
     try {
-      const saved = localStorage.getItem('finflow-accent-color')
+      const saved = localStorage.getItem('finstat-accent-color')
       if (saved) {
         const parsed = JSON.parse(saved) as { hue: number; chroma: number }
         return parsed.hue
@@ -1114,7 +1114,7 @@ export function SettingsTab() {
   // Apply saved settings on mount & re-apply when theme changes
   useEffect(() => {
     try {
-      const saved = localStorage.getItem('finflow-accent-color')
+      const saved = localStorage.getItem('finstat-accent-color')
       if (saved) {
         const parsed = JSON.parse(saved) as { hue: number; chroma: number }
         applyAccentColor(parsed.hue, parsed.chroma)
@@ -1127,28 +1127,28 @@ export function SettingsTab() {
   // Apply typography settings on mount
   useEffect(() => {
     // Font size
-    const savedFontSize = localStorage.getItem('finflow-font-size')
+    const savedFontSize = localStorage.getItem('finstat-font-size')
     if (savedFontSize) {
       const size = parseInt(savedFontSize, 10)
       document.documentElement.style.fontSize = `${size}px`
     }
     // UI scale
-    const savedScale = localStorage.getItem('finflow-ui-scale')
+    const savedScale = localStorage.getItem('finstat-ui-scale')
     if (savedScale) {
       const scale = parseInt(savedScale, 10)
       document.documentElement.style.zoom = `${scale / 100}`
     }
     // Font family
-    const savedFont = localStorage.getItem('finflow-font-family')
+    const savedFont = localStorage.getItem('finstat-font-family')
     if (savedFont) {
       if (savedFont === '__custom__') {
-        const savedCustomFont = localStorage.getItem('finflow-custom-font-data')
+        const savedCustomFont = localStorage.getItem('finstat-custom-font-data')
         if (savedCustomFont) {
           // Register custom font-face
           const style = document.createElement('style')
-          style.textContent = `@font-face { font-family: 'FinFlowCustom'; src: url(${savedCustomFont}); }`
+          style.textContent = `@font-face { font-family: 'FinStatCustom'; src: url(${savedCustomFont}); }`
           document.head.appendChild(style)
-          document.documentElement.style.fontFamily = "'FinFlowCustom', sans-serif"
+          document.documentElement.style.fontFamily = "'FinStatCustom', sans-serif"
         }
       } else {
         const option = FONT_FAMILY_OPTIONS.find((o) => o.value === savedFont)
@@ -1166,7 +1166,7 @@ export function SettingsTab() {
     const size = value[0]
     setFontSize(size)
     document.documentElement.style.fontSize = `${size}px`
-    localStorage.setItem('finflow-font-size', String(size))
+    localStorage.setItem('finstat-font-size', String(size))
     persistSetting('font-size', String(size))
   }, [])
 
@@ -1174,7 +1174,7 @@ export function SettingsTab() {
     const scale = value[0]
     setUiScale(scale)
     document.documentElement.style.zoom = `${scale / 100}`
-    localStorage.setItem('finflow-ui-scale', String(scale))
+    localStorage.setItem('finstat-ui-scale', String(scale))
     persistSetting('ui-scale', String(scale))
   }, [])
 
@@ -1182,19 +1182,19 @@ export function SettingsTab() {
     if (value === '__custom__') {
       // Already applied via custom font
       setFontFamily('__custom__')
-      localStorage.setItem('finflow-font-family', '__custom__')
+      localStorage.setItem('finstat-font-family', '__custom__')
       persistSetting('font-family', '__custom__')
-      const savedCustomFont = localStorage.getItem('finflow-custom-font-data')
+      const savedCustomFont = localStorage.getItem('finstat-custom-font-data')
       if (savedCustomFont) {
         const style = document.createElement('style')
-        style.textContent = `@font-face { font-family: 'FinFlowCustom'; src: url(${savedCustomFont}); }`
+        style.textContent = `@font-face { font-family: 'FinStatCustom'; src: url(${savedCustomFont}); }`
         document.head.appendChild(style)
-        document.documentElement.style.fontFamily = "'FinFlowCustom', sans-serif"
+        document.documentElement.style.fontFamily = "'FinStatCustom', sans-serif"
       }
       return
     }
     setFontFamily(value)
-    localStorage.setItem('finflow-font-family', value)
+    localStorage.setItem('finstat-font-family', value)
     persistSetting('font-family', value)
     if (value === 'system') {
       document.documentElement.style.fontFamily = 'system-ui, -apple-system, sans-serif'
@@ -1219,21 +1219,21 @@ export function SettingsTab() {
       const dataUrl = reader.result as string
       // Store in localStorage
       try {
-        localStorage.setItem('finflow-custom-font-data', dataUrl)
+        localStorage.setItem('finstat-custom-font-data', dataUrl)
       } catch {
         toast({ title: 'Ошибка', description: 'Не удалось сохранить шрифт. Возможно, файл слишком большой.' })
         return
       }
       // Register font-face
       const style = document.createElement('style')
-      style.textContent = `@font-face { font-family: 'FinFlowCustom'; src: url(${dataUrl}); }`
+      style.textContent = `@font-face { font-family: 'FinStatCustom'; src: url(${dataUrl}); }`
       document.head.appendChild(style)
-      document.documentElement.style.fontFamily = "'FinFlowCustom', sans-serif"
+      document.documentElement.style.fontFamily = "'FinStatCustom', sans-serif"
       setFontFamily('__custom__')
       setCustomFontName(file.name)
-      localStorage.setItem('finflow-font-family', '__custom__')
+      localStorage.setItem('finstat-font-family', '__custom__')
       persistSetting('font-family', '__custom__')
-      localStorage.setItem('finflow-custom-font-name', file.name)
+      localStorage.setItem('finstat-custom-font-name', file.name)
       persistSetting('custom-font-name', file.name)
       toast({ title: 'Шрифт загружен', description: `Шрифт "${file.name}" применён` })
     }
@@ -1263,12 +1263,12 @@ export function SettingsTab() {
 
   const handleExportJSONLocal = useCallback(() => {
     const json = exportToJSON(accounts, transactions, categories)
-    downloadFile(json, `finflow-export-${new Date().toISOString().slice(0, 10)}.json`, 'application/json')
+    downloadFile(json, `finstat-export-${new Date().toISOString().slice(0, 10)}.json`, 'application/json')
   }, [accounts, transactions, categories])
 
   const handleExportCSVLocal = useCallback(() => {
     const csv = exportToCSV(transactions, categories, accounts)
-    downloadFile(csv, `finflow-export-${new Date().toISOString().slice(0, 10)}.csv`, 'text/csv;charset=utf-8')
+    downloadFile(csv, `finstat-export-${new Date().toISOString().slice(0, 10)}.csv`, 'text/csv;charset=utf-8')
   }, [accounts, transactions, categories])
 
   const handleDeleteCategory = async (cat: Category) => {
@@ -1292,7 +1292,7 @@ export function SettingsTab() {
   const handleAccentColorChange = (hue: number, chroma: number) => {
     setActiveAccentHue(hue)
     applyAccentColor(hue, chroma)
-    localStorage.setItem('finflow-accent-color', JSON.stringify({ hue, chroma }))
+    localStorage.setItem('finstat-accent-color', JSON.stringify({ hue, chroma }))
     persistSetting('accent-color', JSON.stringify({ hue, chroma }))
   }
 
@@ -1303,7 +1303,7 @@ export function SettingsTab() {
       // Helper: get DB value or fall back to localStorage
       const get = (key: string): string | undefined => {
         if (db[key] !== undefined) return db[key]
-        const ls = localStorage.getItem(`finflow-${key}`)
+        const ls = localStorage.getItem(`finstat-${key}`)
         return ls ?? undefined
       }
 
@@ -1335,9 +1335,9 @@ export function SettingsTab() {
           const customData = get('custom-font-data')
           if (customData) {
             const style = document.createElement('style')
-            style.textContent = `@font-face { font-family: 'FinFlowCustom'; src: url(${customData}); }`
+            style.textContent = `@font-face { font-family: 'FinStatCustom'; src: url(${customData}); }`
             document.head.appendChild(style)
-            document.documentElement.style.fontFamily = "'FinFlowCustom', sans-serif"
+            document.documentElement.style.fontFamily = "'FinStatCustom', sans-serif"
           }
         } else {
           const option = FONT_FAMILY_OPTIONS.find((o) => o.value === ffVal)
@@ -2308,7 +2308,7 @@ export function SettingsTab() {
                     <Settings className="size-6" />
                   </div>
                   <div>
-                    <h3 className="text-lg font-semibold">FinFlow</h3>
+                    <h3 className="text-lg font-semibold">FinStat</h3>
                     <p className="text-sm text-muted-foreground">Персональный финансовый дашборд</p>
                     <Badge variant="secondary" className="mt-1 text-[10px]">v0.1.0</Badge>
                   </div>

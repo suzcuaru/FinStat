@@ -279,13 +279,13 @@ export function AnalyticsTab() {
       </div>
     )
 
-    window.dispatchEvent(new CustomEvent('finflow-status-content', { detail: { content } }))
+    window.dispatchEvent(new CustomEvent('finstat-status-content', { detail: { content } }))
   }, [hydrated, period])
 
   /* ---- Clear status content on unmount ---- */
   useEffect(() => {
     return () => {
-      window.dispatchEvent(new CustomEvent('finflow-status-content', { detail: { content: null } }))
+      window.dispatchEvent(new CustomEvent('finstat-status-content', { detail: { content: null } }))
     }
   }, [])
 

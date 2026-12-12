@@ -8,9 +8,9 @@ use std::path::PathBuf;
 use serde_json::{json, Value};
 use sqlx::Connection as _;
 
-use finflow_app::ctx::Ctx;
-use finflow_app::dispatch::AppState;
-use finflow_desktop::{ipc, Desktop};
+use finstat_app::ctx::Ctx;
+use finstat_app::dispatch::AppState;
+use finstat_desktop::{ipc, Desktop};
 
 /// Свежий каталог во временном: номер процесса, счётчик и время — часы Windows
 /// обновляются реже наносекунд, поэтому одних наносекунд параллельным тестам не хватает.
@@ -18,7 +18,7 @@ fn temp_dir() -> PathBuf {
     static SEQUENCE: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
     let sequence = SEQUENCE.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
     std::env::temp_dir().join(format!(
-        "finflow-desktop-ipc-test-{}-{sequence}",
+        "finstat-desktop-ipc-test-{}-{sequence}",
         std::process::id()
     ))
 }
@@ -27,13 +27,13 @@ fn temp_dir() -> PathBuf {
 async fn desktop() -> Desktop {
     let dir = temp_dir();
     std::fs::create_dir_all(&dir).unwrap();
-    let (pool, _) = finflow_core::open_and_migrate(&dir.join("finflow.db"))
+    let (pool, _) = finstat_core::open_and_migrate(&dir.join("finstat.db"))
         .await
         .unwrap();
-    let backups = finflow_app::backups::BackupStore::new(&dir, "0.1.0-test");
+    let backups = finstat_app::backups::BackupStore::new(&dir, "0.1.0-test");
     Desktop::new(
         AppState::new(Ctx::new(pool), false, backups),
-        dir.join("finflow.db"),
+        dir.join("finstat.db"),
     )
 }
 
@@ -41,7 +41,7 @@ async fn desktop() -> Desktop {
 /// пароль в прежнем формате — см. `legacy_import::legacy_test_database`).
 async fn legacy_database(dir: &std::path::Path, prisma_journal: bool, password: &str) -> PathBuf {
     let source = dir.join("custom.db");
-    finflow_app::legacy_import::legacy_test_database(&source, prisma_journal, password)
+    finstat_app::legacy_import::legacy_test_database(&source, prisma_journal, password)
         .await
         .unwrap();
     source

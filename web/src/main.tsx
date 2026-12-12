@@ -13,6 +13,11 @@ import App from './App'
 import { Providers } from '@/components/providers/providers'
 import { WindowTitleBar } from '@/components/finance/layout/title-bar'
 import { Toaster } from '@/components/ui/toaster'
+import { migrateLegacyStorageKeys } from '@/lib/finance/storage-migration'
+
+// Перенос настроек прежнего приложения (правило 7 контракта R5-5): значения
+// ключей finflow-* один раз копируются в finstat-* до отрисовки приложения
+migrateLegacyStorageKeys()
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>

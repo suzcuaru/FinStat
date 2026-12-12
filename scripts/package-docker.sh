@@ -1,5 +1,5 @@
 #!/usr/bin/env sh
-# Упаковка десктопа FinFlow для Linux в контейнере (deploy/Dockerfile.desktop):
+# Упаковка десктопа FinStat для Linux в контейнере (deploy/Dockerfile.desktop):
 # .deb и AppImage выгружаются из образа в локальный каталог.
 # Использование: scripts/package-docker.sh [каталог вывода] (по умолчанию target/desktop-linux)
 # Требует Docker с BuildKit (docker build --output).

@@ -566,13 +566,13 @@ export function BudgetsTab() {
       </>
     )
 
-    window.dispatchEvent(new CustomEvent('finflow-status-content', { detail: { content } }))
+    window.dispatchEvent(new CustomEvent('finstat-status-content', { detail: { content } }))
   }, [hydrated, selectedMonth, selectedMonthLabel, prevMonth, nextMonth, monthBudgets.length, utilizationPct, totalSpent, totalBudget, calendarOpen])
 
   /* ---- Clear status content on unmount ---- */
   useEffect(() => {
     return () => {
-      window.dispatchEvent(new CustomEvent('finflow-status-content', { detail: { content: null } }))
+      window.dispatchEvent(new CustomEvent('finstat-status-content', { detail: { content: null } }))
     }
   }, [])
 

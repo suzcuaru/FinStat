@@ -95,7 +95,7 @@ const ACCOUNT_TYPE_OPTIONS: { value: AccountType; label: string }[] = [
   { value: 'credit', label: 'Кредитная карта' },
 ]
 
-const VIEW_STORAGE_KEY = 'finflow-accounts-view'
+const VIEW_STORAGE_KEY = 'finstat-accounts-view'
 
 function getTypeLabel(type: AccountType): string {
   return ACCOUNT_TYPE_OPTIONS.find((o) => o.value === type)?.label ?? type
@@ -564,8 +564,8 @@ function AccountCard({
       <Card
         className="group relative overflow-hidden transition-all duration-200 hover:shadow-lg hover:-translate-y-0.5 border-0 shadow-sm cursor-pointer"
         onClick={() => {
-          window.dispatchEvent(new CustomEvent('finflow-navigate', { detail: 'transactions' }))
-          window.dispatchEvent(new CustomEvent('finflow-filter-account', { detail: { accountId: account.id } }))
+          window.dispatchEvent(new CustomEvent('finstat-navigate', { detail: 'transactions' }))
+          window.dispatchEvent(new CustomEvent('finstat-filter-account', { detail: { accountId: account.id } }))
         }}
       >
         {/* Top color accent line */}
@@ -776,8 +776,8 @@ function AccountListRow({
   const accentColor = isCredit ? '#ef4444' : account.color
 
   const handleRowClick = () => {
-    window.dispatchEvent(new CustomEvent('finflow-navigate', { detail: 'transactions' }))
-    window.dispatchEvent(new CustomEvent('finflow-filter-account', { detail: { accountId: account.id } }))
+    window.dispatchEvent(new CustomEvent('finstat-navigate', { detail: 'transactions' }))
+    window.dispatchEvent(new CustomEvent('finstat-filter-account', { detail: { accountId: account.id } }))
   }
 
   return (

@@ -53,14 +53,14 @@ describe('импорт базы прежней версии в окне Tauri (�
 
   test('ошибка десктопа превращается в ApiError со статусом и текстом', async () => {
     resetCalls();
-    importError = { status: 400, message: 'Это не база прежней версии FinFlow' };
+    importError = { status: 400, message: 'Это не база прежней версии' };
     try {
       await importLegacyDatabase();
       throw new Error('ожидалась ошибка');
     } catch (e) {
       if (!(e instanceof ApiError)) throw new Error('ожидалась ApiError');
       expect(e.status).toBe(400);
-      expect(e.message).toBe('Это не база прежней версии FinFlow');
+      expect(e.message).toBe('Это не база прежней версии');
     }
     expect(calls.some((c) => c.command === 'import_legacy_database')).toBe(true);
   });

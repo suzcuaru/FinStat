@@ -1,23 +1,27 @@
 /**
  * Settings utility — reads/writes settings with DB primary, localStorage fallback.
  * Also handles one-time migration of localStorage settings to DB.
+ *
+ * Ключи хранилища — префикс `finstat-` (R5-5). Значения старых ключей `finflow-*`
+ * копируются в новые при запуске (см. storage-migration.ts), поэтому здесь
+ * читаются только новые ключи.
  */
 import { apiPost } from './api'
 
-/** Finflow localStorage key prefix */
-const FINFLOW_PREFIX = 'finflow-'
+/** Finstat localStorage key prefix */
+const FINSTAT_PREFIX = 'finstat-'
 
 /** Keys that should be migrated from localStorage to DB */
 const MIGRATABLE_KEYS = [
-  'finflow-accent-color',
-  'finflow-font-size',
-  'finflow-ui-scale',
-  'finflow-font-family',
-  'finflow-custom-font-name',
-  'finflow-custom-font-data',
-  'finflow-base-currency',
-  'finflow-currency-enabled',
-  'finflow-target-currencies',
+  'finstat-accent-color',
+  'finstat-font-size',
+  'finstat-ui-scale',
+  'finstat-font-family',
+  'finstat-custom-font-name',
+  'finstat-custom-font-data',
+  'finstat-base-currency',
+  'finstat-currency-enabled',
+  'finstat-target-currencies',
 ]
 
 /** Load all settings from DB, returns key→value map */
@@ -40,13 +44,13 @@ export async function saveSettingToDB(key: string, value: string): Promise<void>
 }
 
 /**
- * Migrate all finflow-* keys from localStorage to the DB Setting table.
- * Only runs once (checked via `finflow-settings-migrated` flag).
+ * Migrate all finstat-* keys from localStorage to the DB Setting table.
+ * Only runs once (checked via `finstat-settings-migrated` flag).
  */
 export async function migrateLocalStorageToDB(): Promise<void> {
   if (typeof window === 'undefined') return
 
-  const migrated = localStorage.getItem('finflow-settings-migrated')
+  const migrated = localStorage.getItem('finstat-settings-migrated')
   if (migrated === 'true') return
 
   const settings: Array<{ key: string; value: string }> = []
@@ -54,8 +58,8 @@ export async function migrateLocalStorageToDB(): Promise<void> {
   for (const fullKey of MIGRATABLE_KEYS) {
     const value = localStorage.getItem(fullKey)
     if (value !== null) {
-      // Strip the "finflow-" prefix for DB key
-      const dbKey = fullKey.slice(FINFLOW_PREFIX.length)
+      // Strip the "finstat-" prefix for DB key
+      const dbKey = fullKey.slice(FINSTAT_PREFIX.length)
       settings.push({ key: dbKey, value })
     }
   }
@@ -66,7 +70,7 @@ export async function migrateLocalStorageToDB(): Promise<void> {
   }
 
   // Mark migration as done
-  localStorage.setItem('finflow-settings-migrated', 'true')
+  localStorage.setItem('finstat-settings-migrated', 'true')
 }
 
 /**
@@ -76,7 +80,7 @@ export async function migrateLocalStorageToDB(): Promise<void> {
  */
 export function getLocalSetting(key: string): string | null {
   if (typeof window === 'undefined') return null
-  return localStorage.getItem(`finflow-${key}`)
+  return localStorage.getItem(`finstat-${key}`)
 }
 
 /**
@@ -84,7 +88,7 @@ export function getLocalSetting(key: string): string | null {
  */
 export async function persistSetting(key: string, value: string): Promise<void> {
   if (typeof window !== 'undefined') {
-    localStorage.setItem(`finflow-${key}`, value)
+    localStorage.setItem(`finstat-${key}`, value)
   }
   await saveSettingToDB(key, value)
 }
@@ -99,7 +103,7 @@ export async function loadAllSettings(): Promise<Record<string, string>> {
   const dbSettings = await loadSettingsFromDB()
   if (typeof window !== 'undefined') {
     for (const [key, value] of Object.entries(dbSettings)) {
-      localStorage.setItem(`finflow-${key}`, value)
+      localStorage.setItem(`finstat-${key}`, value)
     }
   }
   return dbSettings

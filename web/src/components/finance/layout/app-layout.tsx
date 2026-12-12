@@ -170,7 +170,7 @@ function useNavItems() {
 
   React.useEffect(() => {
     const check = () => {
-      setCurrencyEnabled(localStorage.getItem('finflow-currency-enabled') === 'true')
+      setCurrencyEnabled(localStorage.getItem('finstat-currency-enabled') === 'true')
     }
     check()
     window.addEventListener('storage', check)
@@ -230,7 +230,7 @@ function DesktopSidebar({
   }
 
   return (
-    <aside className="fixed bottom-0 left-0 top-[var(--finflow-titlebar-h)] z-30 flex w-[216px] flex-col border-r border-border/50 bg-sidebar overflow-hidden sidebar-gradient">
+    <aside className="fixed bottom-0 left-0 top-[var(--finstat-titlebar-h)] z-30 flex w-[216px] flex-col border-r border-border/50 bg-sidebar overflow-hidden sidebar-gradient">
       {/* Full-width accent stripe at top */}
       <div className="absolute top-0 left-0 right-0 h-[2px] bg-gradient-to-r from-primary/80 via-primary to-primary/60 z-10" />
 
@@ -669,7 +669,7 @@ export function AppLayout({
       <TooltipProvider delayDuration={200}>
         {/* Оболочка фиксированной высоты: документ не прокручивается, прокручивается
             только область содержимого (R5-3b) */}
-        <div className="flex h-svh flex-col overflow-hidden bg-background pt-[var(--finflow-titlebar-h)]">
+        <div className="flex h-svh flex-col overflow-hidden bg-background pt-[var(--finstat-titlebar-h)]">
           <ContentHeader
             activeTab={activeTab}
             onAddTransaction={onAddTransaction}
@@ -703,7 +703,7 @@ export function AppLayout({
   return (
     <TooltipProvider delayDuration={200}>
       {/* Оболочка фиксированной высоты: документ не прокручивается (R5-3b) */}
-      <div className="flex h-svh overflow-hidden pt-[var(--finflow-titlebar-h)]">
+      <div className="flex h-svh overflow-hidden pt-[var(--finstat-titlebar-h)]">
         {/* Fixed sidebar */}
         <DesktopSidebar
           activeTab={activeTab}

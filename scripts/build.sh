@@ -16,7 +16,7 @@ if [ -f web/package.json ]; then
   echo "=== web: build ==="; bun run build
   cd ..
   # Десктоп собирается после интерфейса: exe встраивает web/dist (custom-protocol)
-  echo "=== cargo build --release -p finflow-desktop --features custom-protocol ==="
-  cargo build --release -p finflow-desktop --features custom-protocol
+  echo "=== cargo build --release -p finstat-desktop --features custom-protocol ==="
+  cargo build --release -p finstat-desktop --features custom-protocol
 fi
 echo "OK build finished"

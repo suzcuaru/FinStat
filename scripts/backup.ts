@@ -7,7 +7,7 @@
  *
  * Переменные окружения:
  *   BACKUP_KEEP_DAYS  сколько дней хранить копии (по умолчанию 7, 0 — не удалять)
- *   FINFLOW_DB_PATH   база SQLite, если не передан --db
+ *   FINSTAT_DB_PATH   база SQLite, если не передан --db
  *
  * Результат: backups/code/<метка>.zip и backups/db/<имя>-<метка>.db
  */
@@ -158,7 +158,7 @@ function backupDatabase(dbPath: string): string {
 function main(): void {
   const args = process.argv.slice(2);
   const dbFlag = args.indexOf('--db');
-  const dbPath = dbFlag >= 0 ? resolve(args[dbFlag + 1]) : process.env.FINFLOW_DB_PATH;
+  const dbPath = dbFlag >= 0 ? resolve(args[dbFlag + 1]) : process.env.FINSTAT_DB_PATH;
 
   const codeDir = join(OUT, 'code');
   mkdirSync(codeDir, { recursive: true });

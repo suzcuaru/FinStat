@@ -1,5 +1,5 @@
 [package]
-name = "finflow-desktop"
+name = "finstat-desktop"
 version.workspace = true
 edition.workspace = true
 # Tauri 2.12 требует Rust 1.90, поэтому у десктопа своя минимальная версия:
@@ -15,12 +15,12 @@ license.workspace = true
 test = false
 
 [[bin]]
-name = "finflow-desktop"
+name = "finstat-desktop"
 test = false
 
 [dependencies]
-finflow-app = { path = "../crates/finflow-app" }
-finflow-core = { path = "../crates/finflow-core" }
+finstat-app = { path = "../crates/finstat-app" }
+finstat-core = { path = "../crates/finstat-core" }
 serde = { workspace = true }
 serde_json = { workspace = true }
 tokio = { workspace = true }
@@ -32,12 +32,12 @@ tauri-plugin-dialog = ">=2.8, <2.9"
 tauri-build = { version = ">=2.7, <2.8", features = [] }
 
 # Интерфейс встраивается в exe только с этой компонентой; без неё окно ищет dev-сервер Vite.
-# Сборка на пользователе: `cargo build --release -p finflow-desktop --features custom-protocol`.
+# Сборка на пользователе: `cargo build --release -p finstat-desktop --features custom-protocol`.
 [features]
 custom-protocol = ["tauri/custom-protocol"]
 
 [dev-dependencies]
 # test-support: тестовая база прежнего приложения (`legacy_import::legacy_test_database`)
-finflow-app = { path = "../crates/finflow-app", features = ["test-support"] }
+finstat-app = { path = "../crates/finstat-app", features = ["test-support"] }
 # Файл не той схемы в тестах импорта создаётся как обычная база SQLite
 sqlx = { version = "0.8", default-features = false, features = ["runtime-tokio", "sqlite"] }

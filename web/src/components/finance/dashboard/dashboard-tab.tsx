@@ -282,7 +282,7 @@ function CurrencyBalanceCard({
   // Check if converter is enabled
   useEffect(() => {
     const checkEnabled = () => {
-      const enabled = localStorage.getItem('finflow-currency-enabled') === 'true'
+      const enabled = localStorage.getItem('finstat-currency-enabled') === 'true'
       setCurrencyEnabled(enabled)
     }
     checkEnabled()
@@ -592,7 +592,7 @@ export function DashboardTab() {
 
   // Callback to switch tabs (via store or prop) — we emit a custom event
   const navigateToTab = (tab: string) => {
-    window.dispatchEvent(new CustomEvent('finflow-navigate', { detail: tab }))
+    window.dispatchEvent(new CustomEvent('finstat-navigate', { detail: tab }))
   }
 
   /* ---- Derived data ---- */

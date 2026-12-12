@@ -698,8 +698,8 @@ export function TransactionsTab() {
         setAccountFilter(detail.accountId)
       }
     }
-    window.addEventListener('finflow-filter-account', handler)
-    return () => window.removeEventListener('finflow-filter-account', handler)
+    window.addEventListener('finstat-filter-account', handler)
+    return () => window.removeEventListener('finstat-filter-account', handler)
   }, [])
 
   /* ─── Filtered transactions ─────────────────────────────────────────── */
@@ -786,7 +786,7 @@ export function TransactionsTab() {
   /* ─── Dispatch summary to status bar ────────────────────────────────── */
   useEffect(() => {
     if (!hydrated || filteredTransactions.length === 0) {
-      window.dispatchEvent(new CustomEvent('finflow-status-content', { detail: { content: null } }))
+      window.dispatchEvent(new CustomEvent('finstat-status-content', { detail: { content: null } }))
       return
     }
 
@@ -815,13 +815,13 @@ export function TransactionsTab() {
       </>
     )
 
-    window.dispatchEvent(new CustomEvent('finflow-status-content', { detail: { content } }))
+    window.dispatchEvent(new CustomEvent('finstat-status-content', { detail: { content } }))
   }, [summaryTotals, hydrated, filteredTransactions.length])
 
   /* ─── Clear status content on unmount ───────────────────────────────── */
   useEffect(() => {
     return () => {
-      window.dispatchEvent(new CustomEvent('finflow-status-content', { detail: { content: null } }))
+      window.dispatchEvent(new CustomEvent('finstat-status-content', { detail: { content: null } }))
     }
   }, [])
 

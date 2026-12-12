@@ -1,5 +1,5 @@
 @echo off
-rem Упаковка десктопа FinFlow: NSIS-установщик через Tauri CLI (bunx).
+rem Упаковка десктопа FinStat: NSIS-установщик через Tauri CLI (bunx).
 rem scripts\build.bat сборку не меняет; упаковка — отдельная команда.
 rem Использование: scripts\package.bat [аргументы tauri build, например --verbose]
 rem Версия CLI закреплена по ветке крейта tauri (2.12.x, см. src-tauri/Cargo.toml);

@@ -1073,7 +1073,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "3e44f110d1777dc6559a51e7d45083945ded4f1bf3305494350f693b6d20b9c8"
 
 [[package]]
-name = "finflow-ai"
+name = "finstat-ai"
 version = "0.1.0"
 dependencies = [
  "async-trait",
@@ -1083,14 +1083,14 @@ dependencies = [
 ]
 
 [[package]]
-name = "finflow-app"
+name = "finstat-app"
 version = "0.1.0"
 dependencies = [
  "aes-gcm",
  "base64 0.22.1",
  "chrono",
  "chrono-tz",
- "finflow-core",
+ "finstat-core",
  "rand 0.9.5",
  "regex",
  "reqwest 0.12.28",
@@ -1108,7 +1108,7 @@ dependencies = [
 ]
 
 [[package]]
-name = "finflow-core"
+name = "finstat-core"
 version = "0.1.0"
 dependencies = [
  "serde",
@@ -1121,11 +1121,11 @@ dependencies = [
 ]
 
 [[package]]
-name = "finflow-desktop"
+name = "finstat-desktop"
 version = "0.1.0"
 dependencies = [
- "finflow-app",
- "finflow-core",
+ "finstat-app",
+ "finstat-core",
  "serde",
  "serde_json",
  "sqlx",
@@ -1136,14 +1136,14 @@ dependencies = [
 ]
 
 [[package]]
-name = "finflow-server"
+name = "finstat-server"
 version = "0.1.0"
 dependencies = [
  "axum",
  "chrono",
  "chrono-tz",
- "finflow-app",
- "finflow-core",
+ "finstat-app",
+ "finstat-core",
  "serde",
  "serde_json",
  "sqlx",

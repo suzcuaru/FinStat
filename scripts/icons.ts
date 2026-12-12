@@ -1,5 +1,5 @@
 /**
- * Иконки приложения FinFlow: из мастер-файлов в `web/public/` — весь набор.
+ * Иконки приложения FinStat: из мастер-файлов в `web/public/` — весь набор.
  *
  *   bun scripts/icons.ts
  *
@@ -126,7 +126,7 @@ for (const name of ['Square107x107Logo.png', 'Square142x142Logo.png', 'Square150
 
 const edge = EDGE_CANDIDATES.find((candidate) => candidate !== '' && existsSync(candidate));
 if (edge) {
-  const dir = join(tmpdir(), `finflow-icons-${process.pid}`);
+  const dir = join(tmpdir(), `finstat-icons-${process.pid}`);
   mkdirSync(dir, { recursive: true });
   try {
     patchIco(

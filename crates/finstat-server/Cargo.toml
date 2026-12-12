@@ -1,0 +1,22 @@
+[package]
+name = "finstat-server"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish = false
+license.workspace = true
+
+[dependencies]
+finstat-app = { path = "../finstat-app" }
+finstat-core = { path = "../finstat-core" }
+sqlx = { workspace = true }
+serde = { workspace = true }
+serde_json = { workspace = true }
+tokio = { workspace = true }
+axum = { workspace = true }
+tower-http = { workspace = true }
+
+[dev-dependencies]
+tower = { version = "0.5", features = ["util"] }
+chrono = { version = "0.4", features = ["clock"] }
+chrono-tz = "0.10"

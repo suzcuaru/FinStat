@@ -9,11 +9,11 @@ cargo clippy --all-targets -- -D warnings
 echo "=== cargo test ==="
 cargo test --all
 # Уборка за проверками: их временные каталоги и файлы старше 10 минут (те же имена, что в test.bat).
-find "${TMPDIR:-/tmp}" -maxdepth 1 \( -name 'finflow-server-test-*' -o -name 'finflow-server-spa-*' \
-  -o -name 'finflow-scheduler-*' -o -name 'finflow-backup-settings-*' -o -name 'finflow-secret-*' \
-  -o -name 'finflow-manifest-*' -o -name 'finflow-ftp-*' -o -name 'finflow-ledger-test-*' \
-  -o -name 'finflow-core-test-*' -o -name 'finflow-startup-test-*' \
-  -o -name 'finflow-import-test-*' -o -name 'finflow-desktop-ipc-test-*' \) -mmin +10 -exec rm -rf {} + 2>/dev/null || true
+find "${TMPDIR:-/tmp}" -maxdepth 1 \( -name 'finstat-server-test-*' -o -name 'finstat-server-spa-*' \
+  -o -name 'finstat-scheduler-*' -o -name 'finstat-backup-settings-*' -o -name 'finstat-secret-*' \
+  -o -name 'finstat-manifest-*' -o -name 'finstat-ftp-*' -o -name 'finstat-ledger-test-*' \
+  -o -name 'finstat-core-test-*' -o -name 'finstat-startup-test-*' \
+  -o -name 'finstat-import-test-*' -o -name 'finstat-desktop-ipc-test-*' \) -mmin +10 -exec rm -rf {} + 2>/dev/null || true
 if [ -f web/package.json ]; then
   cd web
   echo "=== web: lint ==="; bun run lint

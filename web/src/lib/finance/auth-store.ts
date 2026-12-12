@@ -195,7 +195,7 @@ export const useAuthStore = create<AuthState>()((set, get) => ({
     set({ isAuthenticated: false, user: null, isAdmin: false });
     // Данные предыдущего пользователя не должны оставаться в памяти браузера
     if (typeof window !== 'undefined') {
-      window.dispatchEvent(new CustomEvent('finflow-session-expired'));
+      window.dispatchEvent(new CustomEvent('finstat-session-expired'));
     }
   },
 
@@ -214,7 +214,7 @@ export const useAuthStore = create<AuthState>()((set, get) => ({
     if (get().isAuthenticated || get().user) {
       set({ isAuthenticated: false, user: null, isAdmin: false });
       if (typeof window !== 'undefined') {
-        window.dispatchEvent(new CustomEvent('finflow-session-expired'));
+        window.dispatchEvent(new CustomEvent('finstat-session-expired'));
       }
     }
   },

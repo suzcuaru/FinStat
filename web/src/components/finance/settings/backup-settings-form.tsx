@@ -300,7 +300,7 @@ export function BackupSettingsForm({ settings, onSaved }: BackupSettingsFormProp
                     id="backup-ftp-remote-path"
                     value={ftpRemotePath}
                     onChange={(e) => setFtpRemotePath(e.target.value)}
-                    placeholder="/finflow-backups"
+                    placeholder="/finstat-backups"
                   />
                 </div>
               </div>

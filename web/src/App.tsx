@@ -20,7 +20,7 @@ import { useToast } from '@/hooks/use-toast'
 import { LoginScreen } from '@/components/finance/auth/login-screen'
 import { OnboardingModal } from '@/components/finance/auth/onboarding-modal'
 import { migrateLocalStorageToDB } from '@/lib/finance/settings-utils'
-import { apiPost, FINFLOW_MAINTENANCE_EVENT } from '@/lib/finance/api'
+import { apiPost, FINSTAT_MAINTENANCE_EVENT } from '@/lib/finance/api'
 
 // ─── Splash screen constants ──────────────────────────────────────
 type SplashState = 'LOADING' | 'CHECKS_COMPLETE' | 'MIN_TIME_ELAPSED' | 'READY_TO_DISMISS'
@@ -68,7 +68,7 @@ export default function App() {
   // Re-apply accent color when theme changes (so inline CSS variables use correct lightness)
   useEffect(() => {
     try {
-      const saved = localStorage.getItem('finflow-accent-color')
+      const saved = localStorage.getItem('finstat-accent-color')
       if (saved) {
         const parsed = JSON.parse(saved) as { hue: number; chroma: number }
         const root = document.documentElement
@@ -114,8 +114,8 @@ export default function App() {
         recurringTransactions: [],
       })
     }
-    window.addEventListener('finflow-session-expired', reset)
-    return () => window.removeEventListener('finflow-session-expired', reset)
+    window.addEventListener('finstat-session-expired', reset)
+    return () => window.removeEventListener('finstat-session-expired', reset)
   }, [])
 
   // ─── Maintenance mode (server is restoring from a backup) ────────
@@ -126,8 +126,8 @@ export default function App() {
       const { message } = (e as CustomEvent).detail as { message?: string }
       setMaintenanceMessage(message || 'Идёт восстановление из резервной копии')
     }
-    window.addEventListener(FINFLOW_MAINTENANCE_EVENT, handler)
-    return () => window.removeEventListener(FINFLOW_MAINTENANCE_EVENT, handler)
+    window.addEventListener(FINSTAT_MAINTENANCE_EVENT, handler)
+    return () => window.removeEventListener(FINSTAT_MAINTENANCE_EVENT, handler)
   }, [])
 
   // Пока сервер в режиме обслуживания — опрашиваем healthCheck;
@@ -196,8 +196,8 @@ export default function App() {
       const tab = (e as CustomEvent).detail as TabId
       if (tab) setActiveTab(tab)
     }
-    window.addEventListener('finflow-navigate', handler)
-    return () => window.removeEventListener('finflow-navigate', handler)
+    window.addEventListener('finstat-navigate', handler)
+    return () => window.removeEventListener('finstat-navigate', handler)
   }, [])
 
   // Listen for status content events from tab components
@@ -207,8 +207,8 @@ export default function App() {
       const { content } = (e as CustomEvent).detail as { content: React.ReactNode | null }
       setStatusContent(content)
     }
-    window.addEventListener('finflow-status-content', handler)
-    return () => window.removeEventListener('finflow-status-content', handler)
+    window.addEventListener('finstat-status-content', handler)
+    return () => window.removeEventListener('finstat-status-content', handler)
   }, [])
 
   // Tab change handler that also clears status content
@@ -223,12 +223,12 @@ export default function App() {
 
   const handleExportJSON = useCallback(() => {
     const json = exportToJSON(accounts, transactions, categories)
-    downloadFile(json, `finflow-export-${new Date().toISOString().slice(0, 10)}.json`, 'application/json')
+    downloadFile(json, `finstat-export-${new Date().toISOString().slice(0, 10)}.json`, 'application/json')
   }, [accounts, transactions, categories])
 
   const handleExportCSV = useCallback(() => {
     const csv = exportToCSV(transactions, categories, accounts)
-    downloadFile(csv, `finflow-export-${new Date().toISOString().slice(0, 10)}.csv`, 'text/csv;charset=utf-8')
+    downloadFile(csv, `finstat-export-${new Date().toISOString().slice(0, 10)}.csv`, 'text/csv;charset=utf-8')
   }, [accounts, transactions, categories])
 
   // ─── Health check API call ───────────────────────────────────────
@@ -378,7 +378,7 @@ export default function App() {
 
   // ─── Maintenance screen: server is restoring from a backup ───────
   // app-viewport: полноэкранный слой начинается под панелью заголовка окна
-  // Tauri (--finflow-titlebar-h, см. globals.css); в браузере смещения нет
+  // Tauri (--finstat-titlebar-h, см. globals.css); в браузере смещения нет
   if (maintenanceMessage) {
     return (
       <div className="app-viewport fixed inset-0 flex items-center justify-center bg-background">
@@ -449,7 +449,7 @@ export default function App() {
               </div>
               <div className="text-center">
                 <h1 className="text-2xl font-bold tracking-tight">
-                  Fin<span className="text-primary">Flow</span>
+                  Fin<span className="text-primary">Stat</span>
                 </h1>
                 <p className="text-[11px] text-muted-foreground mt-0.5 tracking-wide">
                   Финансовый трекер v0.27.3
@@ -674,7 +674,7 @@ export default function App() {
           </div>
           <div className="text-center">
             <h1 className="text-xl font-bold tracking-tight">
-              Fin<span className="text-primary">Flow</span>
+              Fin<span className="text-primary">Stat</span>
             </h1>
             <p className="text-xs text-muted-foreground mt-1">Загрузка данных...</p>
           </div>
