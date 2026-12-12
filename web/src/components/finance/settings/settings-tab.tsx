@@ -60,6 +60,7 @@ import { Button } from '@/components/ui/button'
 import { Badge } from '@/components/ui/badge'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
+import { ColorPicker } from '@/components/finance/ui/color-picker'
 import { Switch } from '@/components/ui/switch'
 import { Skeleton } from '@/components/ui/skeleton'
 import { Slider } from '@/components/ui/slider'
@@ -374,21 +375,7 @@ function AddCategoryDialog({ onAdd }: { onAdd?: () => void }) {
             {/* Color */}
             <div className="space-y-2">
               <Label>Цвет</Label>
-              <div className="flex flex-wrap gap-2">
-                {COLOR_OPTIONS.map((c) => (
-                  <button
-                    key={c}
-                    type="button"
-                    onClick={() => setColor(c)}
-                    className={`size-8 rounded-full border-2 transition-all duration-150 ${
-                      color === c
-                        ? 'border-foreground scale-110'
-                        : 'border-transparent hover:scale-105'
-                    }`}
-                    style={{ backgroundColor: c }}
-                  />
-                ))}
-              </div>
+              <ColorPicker colors={COLOR_OPTIONS} value={color} onChange={setColor} />
             </div>
 
             {/* Icon */}

@@ -6,6 +6,7 @@ import type { Goal } from '@/lib/finance/types'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
+import { ColorPicker } from '@/components/finance/ui/color-picker'
 import {
   Dialog,
   DialogContent,
@@ -164,21 +165,7 @@ function GoalFormDialogInner({ open, onOpenChange, goal }: GoalFormDialogProps) 
             {/* Color picker */}
             <div className="space-y-2">
               <Label>Цвет</Label>
-              <div className="flex flex-wrap gap-2">
-                {COLOR_OPTIONS.map((c) => (
-                  <button
-                    key={c}
-                    type="button"
-                    onClick={() => setColor(c)}
-                    className={`size-8 rounded-full border-2 transition-all duration-150 ${
-                      color === c
-                        ? 'border-foreground scale-110'
-                        : 'border-transparent hover:scale-105'
-                    }`}
-                    style={{ backgroundColor: c }}
-                  />
-                ))}
-              </div>
+              <ColorPicker colors={COLOR_OPTIONS} value={color} onChange={setColor} />
             </div>
           </div>
           <DialogFooter>

@@ -40,6 +40,7 @@ import { Card, CardContent } from '@/components/ui/card'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
+import { ColorPicker } from '@/components/finance/ui/color-picker'
 import {
   Select,
   SelectTrigger,
@@ -495,41 +496,11 @@ function AccountFormDialog({
           {/* Color Picker */}
           <div className="space-y-2">
             <Label>Цвет</Label>
-            <div className="flex flex-wrap gap-2.5">
-              {ACCOUNT_COLORS.map((color) => (
-                <button
-                  key={color}
-                  type="button"
-                  onClick={() => setForm((prev) => ({ ...prev, color }))}
-                  className={`flex size-8 items-center justify-center rounded-full transition-all ${
-                    form.color === color
-                      ? 'ring-2 ring-offset-2 ring-offset-background scale-110'
-                      : 'hover:scale-105'
-                  }`}
-                  style={{
-                    backgroundColor: color,
-                    ...(form.color === color ? { boxShadow: `0 0 0 2px var(--background), 0 0 0 4px ${color}` } : {}),
-                  }}
-                  aria-label={`Выбрать цвет ${color}`}
-                >
-                  {form.color === color && (
-                    <svg
-                      className="size-4 text-white"
-                      fill="none"
-                      viewBox="0 0 24 24"
-                      stroke="currentColor"
-                      strokeWidth={3}
-                    >
-                      <path
-                        strokeLinecap="round"
-                        strokeLinejoin="round"
-                        d="M5 13l4 4L19 7"
-                      />
-                    </svg>
-                  )}
-                </button>
-              ))}
-            </div>
+            <ColorPicker
+              colors={ACCOUNT_COLORS}
+              value={form.color}
+              onChange={(color) => setForm((prev) => ({ ...prev, color }))}
+            />
           </div>
         </div>
 

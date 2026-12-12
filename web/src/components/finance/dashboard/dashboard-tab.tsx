@@ -237,6 +237,34 @@ const CURRENCY_FORMATTERS: Record<DisplayCurrency, (value: number) => string> = 
   CNY: (v) => `¥${Math.round(v).toLocaleString('zh-CN')}`,
 }
 
+/* Шаги карточки приветствия (показывают, пока нет ни счёта, ни транзакции) */
+const WELCOME_STEPS = [
+  {
+    icon: CreditCard,
+    title: 'Добавьте счёт',
+    text: 'Банковская карта, наличные или сбережения',
+    tab: 'accounts',
+    tile: 'bg-emerald-500/10 text-emerald-500',
+    tileHover: 'group-hover:bg-emerald-500/15',
+  },
+  {
+    icon: Receipt,
+    title: 'Запишите транзакцию',
+    text: 'Доход, расход или перевод',
+    tab: 'transactions',
+    tile: 'bg-orange-500/10 text-orange-500',
+    tileHover: 'group-hover:bg-orange-500/15',
+  },
+  {
+    icon: Target,
+    title: 'Установите бюджет',
+    text: 'Контролируйте траты по категориям',
+    tab: 'budgets',
+    tile: 'bg-primary/10 text-primary',
+    tileHover: 'group-hover:bg-primary/15',
+  },
+] as const
+
 function CurrencyBalanceCard({
   totalBalance,
   balanceChange,
@@ -718,25 +746,28 @@ export function DashboardTab() {
       {/* ─────────── Welcome Card for New Users ─────────── */}
       {accounts.length === 0 && transactions.length === 0 ? (
         <motion.div variants={cardVariants}>
-          <Card className="overflow-hidden">
+          <Card className="relative overflow-hidden border-border/60">
             <div className="relative">
-              {/* Gradient background */}
-              <div className="absolute inset-0 bg-gradient-to-br from-primary/10 via-primary/5 to-transparent" />
-              <CardContent className="relative p-6 sm:p-8">
-                <div className="flex flex-col items-center text-center mb-8">
+              {/* Мягкий фон: линия сверху и размытое пятно под маркой */}
+              <div aria-hidden className="pointer-events-none absolute inset-0">
+                <div className="absolute inset-x-0 top-0 h-px bg-gradient-to-r from-transparent via-primary/40 to-transparent" />
+                <div className="absolute -top-20 left-1/2 size-56 -translate-x-1/2 rounded-full bg-primary/15 blur-3xl" />
+              </div>
+              <CardContent className="relative p-6 sm:p-10">
+                <div className="flex flex-col items-center text-center">
                   <motion.div
                     initial={{ scale: 0, rotate: -10 }}
                     animate={{ scale: 1, rotate: 0 }}
                     transition={{ type: 'spring', stiffness: 260, damping: 20, delay: 0.2 }}
-                    className="flex size-16 items-center justify-center rounded-2xl bg-primary/15 mb-4"
+                    className="mb-5 flex size-16 items-center justify-center rounded-2xl bg-gradient-to-br from-primary to-primary/70 text-primary-foreground shadow-lg shadow-primary/25"
                   >
-                    <Sparkles className="size-8 text-primary" />
+                    <Sparkles className="size-7" />
                   </motion.div>
                   <motion.h2
                     initial={{ opacity: 0, y: 10 }}
                     animate={{ opacity: 1, y: 0 }}
                     transition={{ delay: 0.3 }}
-                    className="text-2xl font-bold text-foreground"
+                    className="text-2xl font-bold tracking-tight text-foreground sm:text-3xl"
                   >
                     Добро пожаловать!
                   </motion.h2>
@@ -744,75 +775,37 @@ export function DashboardTab() {
                     initial={{ opacity: 0, y: 10 }}
                     animate={{ opacity: 1, y: 0 }}
                     transition={{ delay: 0.4 }}
-                    className="mt-2 text-sm text-muted-foreground max-w-md"
+                    className="mt-2 max-w-md text-sm text-muted-foreground"
                   >
                     Начните управлять своими финансами за три простых шага
                   </motion.p>
                 </div>
 
-                <div className="grid gap-4 sm:grid-cols-3">
-                  {/* Step 1: Add Account */}
-                  <motion.button
-                    type="button"
-                    onClick={() => navigateToTab('accounts')}
-                    initial={{ opacity: 0, y: 20 }}
-                    animate={{ opacity: 1, y: 0 }}
-                    transition={{ delay: 0.5 }}
-                    whileHover={{ scale: 1.02, y: -2 }}
-                    whileTap={{ scale: 0.98 }}
-                    className="group flex flex-col items-center gap-3 rounded-xl border border-border/50 bg-card p-5 text-center transition-all hover:border-primary/30 hover:shadow-md"
-                  >
-                    <div className="flex size-12 items-center justify-center rounded-xl bg-emerald-500/10 transition-colors group-hover:bg-emerald-500/15">
-                      <CreditCard className="size-6 text-emerald-500" />
-                    </div>
-                    <div>
-                      <span className="inline-flex items-center justify-center size-5 rounded-full bg-primary/10 text-[10px] font-bold text-primary mb-1.5">1</span>
-                      <p className="text-sm font-semibold text-foreground">Добавьте счёт</p>
-                      <p className="text-xs text-muted-foreground mt-1">Банковская карта, наличные или сбережения</p>
-                    </div>
-                  </motion.button>
-
-                  {/* Step 2: Record Transaction */}
-                  <motion.button
-                    type="button"
-                    onClick={() => navigateToTab('transactions')}
-                    initial={{ opacity: 0, y: 20 }}
-                    animate={{ opacity: 1, y: 0 }}
-                    transition={{ delay: 0.6 }}
-                    whileHover={{ scale: 1.02, y: -2 }}
-                    whileTap={{ scale: 0.98 }}
-                    className="group flex flex-col items-center gap-3 rounded-xl border border-border/50 bg-card p-5 text-center transition-all hover:border-primary/30 hover:shadow-md"
-                  >
-                    <div className="flex size-12 items-center justify-center rounded-xl bg-orange-500/10 transition-colors group-hover:bg-orange-500/15">
-                      <Receipt className="size-6 text-orange-500" />
-                    </div>
-                    <div>
-                      <span className="inline-flex items-center justify-center size-5 rounded-full bg-primary/10 text-[10px] font-bold text-primary mb-1.5">2</span>
-                      <p className="text-sm font-semibold text-foreground">Запишите транзакцию</p>
-                      <p className="text-xs text-muted-foreground mt-1">Доход, расход или перевод</p>
-                    </div>
-                  </motion.button>
-
-                  {/* Step 3: Set Budget */}
-                  <motion.button
-                    type="button"
-                    onClick={() => navigateToTab('budgets')}
-                    initial={{ opacity: 0, y: 20 }}
-                    animate={{ opacity: 1, y: 0 }}
-                    transition={{ delay: 0.7 }}
-                    whileHover={{ scale: 1.02, y: -2 }}
-                    whileTap={{ scale: 0.98 }}
-                    className="group flex flex-col items-center gap-3 rounded-xl border border-border/50 bg-card p-5 text-center transition-all hover:border-primary/30 hover:shadow-md"
-                  >
-                    <div className="flex size-12 items-center justify-center rounded-xl bg-primary/10 transition-colors group-hover:bg-primary/15">
-                      <Target className="size-6 text-primary" />
-                    </div>
-                    <div>
-                      <span className="inline-flex items-center justify-center size-5 rounded-full bg-primary/10 text-[10px] font-bold text-primary mb-1.5">3</span>
-                      <p className="text-sm font-semibold text-foreground">Установите бюджет</p>
-                      <p className="text-xs text-muted-foreground mt-1">Контролируйте траты по категориям</p>
-                    </div>
-                  </motion.button>
+                <div className="mt-8 grid gap-4 sm:grid-cols-3">
+                  {WELCOME_STEPS.map((step, index) => (
+                    <motion.button
+                      key={step.title}
+                      type="button"
+                      onClick={() => navigateToTab(step.tab)}
+                      initial={{ opacity: 0, y: 20 }}
+                      animate={{ opacity: 1, y: 0 }}
+                      transition={{ delay: 0.5 + index * 0.1 }}
+                      whileHover={{ scale: 1.02, y: -2 }}
+                      whileTap={{ scale: 0.98 }}
+                      className="group flex flex-col items-center gap-3 rounded-xl border border-border/60 bg-card p-5 text-center transition-all hover:border-primary/40 hover:shadow-md"
+                    >
+                      <div className={`relative flex size-12 items-center justify-center rounded-xl ${step.tile} transition-colors ${step.tileHover}`}>
+                        <step.icon className="size-6" />
+                        <span className="absolute -right-1.5 -top-1.5 flex size-5 items-center justify-center rounded-full bg-primary/15 text-[10px] font-bold text-primary ring-1 ring-background">
+                          {index + 1}
+                        </span>
+                      </div>
+                      <div>
+                        <p className="text-sm font-semibold text-foreground">{step.title}</p>
+                        <p className="mt-1 text-xs text-muted-foreground">{step.text}</p>
+                      </div>
+                    </motion.button>
+                  ))}
                 </div>
               </CardContent>
             </div>
