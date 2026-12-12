@@ -3,8 +3,10 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <!-- Локальная иконка из public/ — работает и без сети -->
-    <link rel="icon" href="/logo.svg" />
+    <!-- Значок сайта: мастер-версии в public/ (icon.svg — крупная, favicon.svg — для 16–32 px),
+         PNG — запасной для браузеров без SVG. Набор приложения: bun scripts/icons.ts -->
+    <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+    <link rel="icon" href="/favicon-32x32.png" type="image/png" sizes="32x32" />
     <title>FinFlow — Финансовый дашборд</title>
     <meta
       name="description"
