@@ -440,6 +440,13 @@ async fn import_legacy_database(
     }
 }
 
+/// Проверка обновлений (R5-6): есть ли новая версия на GitHub. Ответ — `null`,
+/// если обновление не найдено или версия не числовая.
+#[tauri::command]
+async fn update_check() -> Result<Option<finstat_app::update::UpdateInfo>, String> {
+    finstat_app::update::check_update(env!("CARGO_PKG_VERSION")).await
+}
+
 // ─── Запуск ─────────────────────────────────────────────────────────────────
 
 /// Каталог данных по платформе (`docs/01-architecture.md`, раздел 6):
@@ -497,7 +504,8 @@ pub fn run() -> Result<(), Box<dyn std::error::Error>> {
             auth_register,
             auth_logout,
             auth_me,
-            import_legacy_database
+            import_legacy_database,
+            update_check
         ])
         .setup(|app| setup(app))
         .run(tauri::generate_context!())?;
@@ -555,5 +563,31 @@ fn setup(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Error>> {
         // (`WindowTitleBar`), права — в `src-tauri/capabilities/`.
         .decorations(false)
         .build()?;
+    // Обновления (R5-6): фоновая проверка после открытия окна; при новой версии
+    // установщик скачивается и запускается с /UPDATE /P /R без подтверждения.
+    tauri::async_runtime::spawn(check_and_install_update());
     Ok(())
+}
+
+/// Фоновая проверка обновлений: скачать установщик и запустить его (без вопросов).
+/// Ошибки — строки в журнал (stderr); приложение работает на прежней версии.
+async fn check_and_install_update() {
+    match finstat_app::update::check_update(env!("CARGO_PKG_VERSION")).await {
+        Ok(Some(info)) => {
+            eprintln!("Доступно обновление: {}", info.version);
+            let dest =
+                std::env::temp_dir().join(format!("finstat-update-{}.exe", std::process::id()));
+            if let Err(error) = finstat_app::update::download_asset(&info.asset_url, &dest).await {
+                eprintln!("Журнал: обновление не скачано: {error}");
+                return;
+            }
+            let mut command = std::process::Command::new(&dest);
+            command.args(["/UPDATE", "/P", "/R"]);
+            if command.spawn().is_err() {
+                eprintln!("Журнал: установщик обновления не запущен");
+            }
+        }
+        Ok(None) => {}
+        Err(error) => eprintln!("Журнал: проверка обновлений не удалась: {error}"),
+    }
 }

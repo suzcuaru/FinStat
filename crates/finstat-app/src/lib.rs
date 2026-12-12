@@ -13,6 +13,7 @@ pub mod dispatch;
 pub mod legacy_import;
 pub mod startup;
 pub mod store;
+pub mod update;
 
 /// Роль учётной записи.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
