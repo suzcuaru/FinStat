@@ -1443,7 +1443,9 @@ export function SettingsTab() {
                 return (
                   <TabsTrigger key={tab.value} value={tab.value} className="flex-1 gap-1.5">
                     <TabIcon className="size-3.5" />
-                    <span className="hidden lg:inline">{tab.label}</span>
+                    {/* Подписи только на широкой раскладке: восемь вкладок с подписями шире
+                        области содержимого и раньше выталкивали её за край (R5-3b) */}
+                    <span className="hidden xl:inline">{tab.label}</span>
                   </TabsTrigger>
                 )
               })}

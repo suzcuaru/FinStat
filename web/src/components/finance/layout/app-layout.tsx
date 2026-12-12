@@ -543,7 +543,7 @@ function ContentHeader({
   statusContent?: React.ReactNode
 }) {
   return (
-    <header className="sticky top-[var(--finflow-titlebar-h)] z-20 flex items-center justify-between border-b border-border/30 bg-background px-4 md:px-6 h-14 relative shadow-[0_1px_3px_0_oklch(0_0_0/0.04)] dark:shadow-[0_1px_3px_0_oklch(0_0_0/0.2)]">
+    <header className="sticky top-0 z-20 flex items-center justify-between border-b border-border/30 bg-background px-4 md:px-6 h-14 relative shadow-[0_1px_3px_0_oklch(0_0_0/0.04)] dark:shadow-[0_1px_3px_0_oklch(0_0_0/0.2)]">
       <div className="flex items-center gap-2.5">
         {/* Breadcrumb-like section indicator */}
         {!isMobile && (
@@ -667,9 +667,9 @@ export function AppLayout({
   if (isMobile) {
     return (
       <TooltipProvider delayDuration={200}>
-        {/* Отступ корня — высота панели заголовка окна Tauri (--finflow-titlebar-h,
-            в браузере ноль), чтобы шапка и содержимое не оказались под ней */}
-        <div className="flex min-h-svh flex-col bg-background pt-[var(--finflow-titlebar-h)]">
+        {/* Оболочка фиксированной высоты: документ не прокручивается, прокручивается
+            только область содержимого (R5-3b) */}
+        <div className="flex h-svh flex-col overflow-hidden bg-background pt-[var(--finflow-titlebar-h)]">
           <ContentHeader
             activeTab={activeTab}
             onAddTransaction={onAddTransaction}
@@ -678,7 +678,7 @@ export function AppLayout({
             isMobile={isMobile}
             statusContent={statusContent}
           />
-          <main className="flex-1 overflow-hidden">
+          <main className="min-h-0 flex-1 overflow-hidden">
             <OverlayScrollContainer className="h-full" contentClassName="px-4 md:px-0 pb-20">
               <AnimatePresence mode="wait">
                 <motion.div
@@ -702,9 +702,8 @@ export function AppLayout({
 
   return (
     <TooltipProvider delayDuration={200}>
-      {/* Отступ корня — высота панели заголовка окна Tauri (--finflow-titlebar-h,
-          в браузере ноль), чтобы шапка и содержимое не оказались под ней */}
-      <div className="flex min-h-svh pt-[var(--finflow-titlebar-h)]">
+      {/* Оболочка фиксированной высоты: документ не прокручивается (R5-3b) */}
+      <div className="flex h-svh overflow-hidden pt-[var(--finflow-titlebar-h)]">
         {/* Fixed sidebar */}
         <DesktopSidebar
           activeTab={activeTab}
@@ -713,8 +712,9 @@ export function AppLayout({
           onExportCSV={onExportCSV}
         />
 
-        {/* Main content area with left margin to account for fixed sidebar */}
-        <div className="flex flex-1 flex-col ml-[216px]">
+        {/* Колонка содержимого: min-w-0 — сжимается вместо того, чтобы расширять окно
+            (иначе документ прокручивается по горизонтали и содержимое уезжает под панель) */}
+        <div className="flex min-w-0 flex-1 flex-col ml-[216px]">
           <ContentHeader
             activeTab={activeTab}
             onAddTransaction={onAddTransaction}
@@ -723,8 +723,13 @@ export function AppLayout({
             isMobile={isMobile}
             statusContent={statusContent}
           />
-          <main className="flex-1 overflow-hidden">
-            <OverlayScrollContainer className="h-full" contentClassName="p-4 md:p-6 pb-2">
+          <main className="min-h-0 flex-1 overflow-hidden">
+            {/* Настройки: своя закреплённая панель вкладок — верхний отступ убран, чтобы панель
+                прилипала к верху области прокрутки; остальным вкладкам — обычный отступ (R5-3b) */}
+            <OverlayScrollContainer
+              className="h-full"
+              contentClassName={activeTab === 'settings' ? 'px-4 md:px-6 pb-2' : 'p-4 md:p-6 pb-2'}
+            >
               <AnimatePresence mode="wait">
                 <motion.div
                   key={activeTab}
