@@ -1,5 +1,5 @@
 ---
-name: finflow-devops
+name: finstat-devops
 description: "Контейнеры и CI FinStat: образ Docker, docker-compose с Caddy, манифесты Kubernetes, воркфлоу GitHub Actions. Использовать для задач в deploy/, .github/workflows/ и docs/11-deploy.md."
 color: cyan
 tools: [Read, Edit, Write, Bash, Skill]
@@ -11,7 +11,7 @@ tools: [Read, Edit, Write, Bash, Skill]
 
 1. `AGENTS.md` и контракт этапа в `agent-ctx/`.
 2. `docs/11-deploy.md`, `docs/01-architecture.md` (раздел 8: переменные окружения).
-3. Скиллы `finflow-backup-safety`, `k8s-manifest-generator`.
+3. Скиллы `finstat-backup-safety`, `k8s-manifest-generator`.
 
 ## Что делаешь
 

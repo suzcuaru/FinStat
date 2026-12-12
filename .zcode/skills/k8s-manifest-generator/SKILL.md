@@ -6,20 +6,20 @@ when_to_use: "Любые манифесты Kubernetes: новые ресурс�
 
 # Манифесты Kubernetes
 
-Адаптировано для FinStat из скилла `k8s-manifest-generator` (wshobson/agents, MIT). Файлы проекта: `deploy/kubernetes/finflow.yaml`, описание — `docs/11-deploy.md`.
+Адаптировано для FinStat из скилла `k8s-manifest-generator` (wshobson/agents, MIT). Файлы проекта: `deploy/kubernetes/finstat.yaml`, описание — `docs/11-deploy.md`.
 
 ## Особенности проекта
 
 - База SQLite лежит в томе `ReadWriteOnce`: ровно **одна реплика**, стратегия **`Recreate`**. Вторая копия испортит базу.
 - Контейнер работает не от root (`runAsUser`/`runAsGroup`/`fsGroup` 10001) — как пользователь в образе.
 - Данные, копии и секреты — только в томе `/data`. В образе и манифестах их быть не должно; ключ — в Secret.
-- Состояние: `GET /api/health` (пробы HTTP) и команда `finflow-server healthcheck` (startup).
+- Состояние: `GET /api/health` (пробы HTTP) и команда `finstat-server healthcheck` (startup).
 - За Ingress серверу нужен `TRUST_PROXY=1`, иначе все клиенты делят один лимит входа.
 
 ## Порядок работы
 
 1. Решить, какие ресурсы нужны: Namespace, ConfigMap, Secret, PVC, Deployment, Service, Ingress.
-2. Писать в один файл `deploy/kubernetes/finflow.yaml` через `---`, либо добавлять новый файл рядом.
+2. Писать в один файл `deploy/kubernetes/finstat.yaml` через `---`, либо добавлять новый файл рядом.
 3. Проверить перед применением: `kubectl apply --dry-run=client -f deploy/kubernetes/` (схема), при наличии кластера — `--dry-run=server`.
 4. Применять только с разрешения владельца и перечислив, что изменится.
 
@@ -30,15 +30,15 @@ when_to_use: "Любые манифесты Kubernetes: новые ресурс�
 - `resources.requests` и `resources.limits`.
 - Пробы: `readinessProbe`, `livenessProbe`, `startupProbe`.
 - `securityContext`: `runAsNonRoot: true`.
-- Метки `app: finflow` в шаблоне пода и селекторе — они должны совпадать.
+- Метки `app: finstat` в шаблоне пода и селекторе — они должны совпадать.
 - `terminationGracePeriodSeconds` достаточно для завершения записи в базу (30 секунд).
 
 ## Диагностика
 
 | Симптом | Что смотреть |
 |---|---|
-| Под не стартует | `kubectl -n finflow describe pod <имя>`, `kubectl -n finflow get events --sort-by='.lastTimestamp'` |
-| Не открывается | `kubectl -n finflow get endpoints finflow` — селекторы совпадают с метками пода |
+| Под не стартует | `kubectl -n finstat describe pod <имя>`, `kubectl -n finstat get events --sort-by='.lastTimestamp'` |
+| Не открывается | `kubectl -n finstat get endpoints finstat` — селекторы совпадают с метками пода |
 | Настройки не подхватились | Имена ConfigMap и Secret в `envFrom` совпадают с существующими |
 | Том не подключается | Другой под держит том: `Recreate` должен был остановить старую копию; проверить `kubectl get pvc` |
 

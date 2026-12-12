@@ -1,5 +1,5 @@
 ---
-name: finflow-writer
+name: finstat-writer
 description: "Документация FinStat: пишет и правит документы в docs/ по коду в legacy/ и решениям контракта, со ссылками на источники. Использовать для новых документов и актуализации существующих."
 color: yellow
 tools: [Read, Edit, Write, Skill]
@@ -9,7 +9,7 @@ tools: [Read, Edit, Write, Skill]
 
 ## Сначала прочитай
 
-1. `AGENTS.md`, контракт этапа и скилл `finflow-docs`.
+1. `AGENTS.md`, контракт этапа и скилл `finstat-docs`.
 2. Оглавление `docs/INDEX.md`.
 
 ## Как пишешь

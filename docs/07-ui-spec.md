@@ -1,12 +1,13 @@
 # 07 — Спецификация интерфейса
 
-Назначение: полное описание интерфейса FinFlow «как есть» (по `legacy/`) и целевых изменений интерфейса —
+Назначение: полное описание интерфейса FinStat «как есть» (по `legacy/`; до 12.12.2026 продукт
+назывался FinFlow — имена legacy-ключей, существующих только там, сохранены) и целевых изменений интерфейса —
 экраны, вкладки, диалоги, состояния, события `window`, настройки, правила вёрстки. Перенос интерфейса
 в `web/` (Vite) выполнен; документ служит основанием для последующих правок без чтения всего кода.
 
-Версия: 4
-Дата: 2026-12-11
-Статус: на проверке (сверен с кодом 03.12.2026; правки W1–W3 по разделу 11 контракта внесены 03.12.2026; в R5-1c — импорт базы прежней версии на экране первой регистрации, раздел 2.1)
+Версия: 5
+Дата: 2026-12-12
+Статус: на проверке (сверен с кодом 03.12.2026; правки W1–W3 по разделу 11 контракта внесены 03.12.2026; в R5-1c — импорт базы прежней версии на экране первой регистрации, раздел 2.1; в R5-5 — переименование FinFlow → FinStat: события и ключи хранилища `finstat-*`, разделы 1.6 и 4.1)
 
 Источники: `legacy/src/app/`, `legacy/src/components/`, `legacy/src/hooks/`, `legacy/src/lib/finance/`,
 `legacy/agent-setup/skills/finflow-ui-conventions/SKILL.md`, `legacy/agent-setup/skills/finflow-feature-dev/SKILL.md`.
@@ -32,10 +33,10 @@
   `web/src/App.tsx`).
 - `TabId = 'dashboard' | 'transactions' | 'accounts' | 'analytics' | 'budgets' | 'rates' | 'settings'`
   объявлен в `legacy/src/components/finance/layout/app-layout.tsx`. Вкладка «Курсы валют» (`rates`)
-  появляется в навигации только при `finflow-currency-enabled === 'true'` (хук `useNavItems`,
+  появляется в навигации только при `finstat-currency-enabled === 'true'` (хук `useNavItems`,
   `legacy/src/components/finance/layout/app-layout.tsx`).
 - Вкладки не получают данные через props — читают сторы напрямую (`legacy/agent-setup/skills/finflow-feature-dev/SKILL.md`,
-  раздел 2). Единственный способ связи между вкладками — события `window` с префиксом `finflow-` (раздел 1.6).
+  раздел 2). Единственный способ связи между вкладками — события `window` с префиксом `finstat-` (раздел 1.6).
 
 ### 1.2. Последовательность запуска
 
@@ -133,7 +134,7 @@
 | `isLoading` | `true` | Идёт `loadAuth` |
 
 Действия: `loadAuth` (действие `getAuth`), `login` / `register` (`POST /api/auth/login`, `/api/auth/register`),
-`logout` (`POST /api/auth/logout`, затем событие `finflow-session-expired`), `changePassword`
+`logout` (`POST /api/auth/logout`, затем событие `finstat-session-expired`), `changePassword`
 (действие `changePassword`), `sessionExpired` (вызывается из `api.ts` при 401), `completeOnboarding`,
 `setAiEnabled`, `setTransactionPeriod`, `setAiProviders`, `setUserName` — последние пять обновляют
 состояние оптимистично и подтверждают серверными действиями `completeOnboarding`, `setAiEnabled`,
@@ -152,11 +153,11 @@
 Обработка ответов (`parseResponse`):
 
 - `401` — сессии нет или истекла: вызывается `useAuthStore.getState().sessionExpired()` (сброс входа)
-  и отправляется событие `finflow-session-expired`; бросается `ApiError(401, message)`. Опция
+  и отправляется событие `finstat-session-expired`; бросается `ApiError(401, message)`. Опция
   `keepSessionOn401` отменяет сброс — используется только для `restoreBackup`, где `401` означает
   неверный пароль администратора при действующей сессии (`legacy/src/lib/finance/api.ts`,
   `legacy/src/lib/finance/backup-utils.ts`).
-- `503` — режим обслуживания: вход сохраняется, отправляется событие `finflow-maintenance`
+- `503` — режим обслуживания: вход сохраняется, отправляется событие `finstat-maintenance`
   с `detail: { message }`; бросается `ApiError(503, message)`.
 - Прочие статусы — `ApiError(status, message)`; текст берётся из поля `error` JSON-ответа сервера,
   при непарсируемом теле — «Ошибка запроса (статус)».
@@ -171,22 +172,26 @@
 `legacy/src/components/finance/auth/change-password-dialog.tsx`). Данные вкладок при сбое не показывают
 отдельных экранов ошибки — стор сохраняет оптимистичное состояние.
 
-### 1.6. Глобальные события `window` (префикс `finflow-`)
+### 1.6. Глобальные события `window` (префикс `finstat-`)
+
+В legacy события носили префикс `finflow-`; при переименовании (R5-5) события переименованы
+с обеих сторон — отправляющих и слушающих, прежних имён не осталось. Исключение — строка
+`finflow-custom-icons-changed` в таблице: это событие существует только в legacy и не переносится.
 
 | Событие | `detail` | Кто отправляет | Кто слушает |
 |---|---|---|---|
-| `finflow-navigate` | `TabId` | `legacy/src/components/finance/ui/notification-bell.tsx` (переход к «Бюджет»/«Счета»), `legacy/src/components/finance/dashboard/dashboard-tab.tsx` (карточки приветствия, инсайты, «Все»), `legacy/src/components/finance/accounts/accounts-tab.tsx` (клик по счёту) | `legacy/src/app/page.tsx` — смена вкладки |
-| `finflow-status-content` | `{ content: ReactNode \| null }` | `legacy/src/components/finance/transactions/transactions-tab.tsx` (итоги фильтра), `legacy/src/components/finance/budgets/budgets-tab.tsx` (навигация по месяцам), `legacy/src/components/finance/analytics/analytics-tab.tsx` (переключатель периода) | `legacy/src/app/page.tsx` — содержимое строки состояния в шапке |
-| `finflow-filter-account` | `{ accountId }` | `legacy/src/components/finance/accounts/accounts-tab.tsx` (клик по счёту) | `legacy/src/components/finance/transactions/transactions-tab.tsx` — устанавливает фильтр по счёту |
-| `finflow-session-expired` | — | `legacy/src/lib/finance/api.ts` (ответ 401), `legacy/src/lib/finance/auth-store.ts` (`logout`, `sessionExpired`) | `legacy/src/app/page.tsx` — очистка данных предыдущего пользователя в `useFinanceStore` и возврат на «Обзор» |
-| `finflow-maintenance` | `{ message }` | `legacy/src/lib/finance/api.ts` (ответ 503) | `legacy/src/app/page.tsx` — полноэкранная заглушка обслуживания |
+| `finstat-navigate` | `TabId` | `legacy/src/components/finance/ui/notification-bell.tsx` (переход к «Бюджет»/«Счета»), `legacy/src/components/finance/dashboard/dashboard-tab.tsx` (карточки приветствия, инсайты, «Все»), `legacy/src/components/finance/accounts/accounts-tab.tsx` (клик по счёту) | `legacy/src/app/page.tsx` — смена вкладки |
+| `finstat-status-content` | `{ content: ReactNode \| null }` | `legacy/src/components/finance/transactions/transactions-tab.tsx` (итоги фильтра), `legacy/src/components/finance/budgets/budgets-tab.tsx` (навигация по месяцам), `legacy/src/components/finance/analytics/analytics-tab.tsx` (переключатель периода) | `legacy/src/app/page.tsx` — содержимое строки состояния в шапке |
+| `finstat-filter-account` | `{ accountId }` | `legacy/src/components/finance/accounts/accounts-tab.tsx` (клик по счёту) | `legacy/src/components/finance/transactions/transactions-tab.tsx` — устанавливает фильтр по счёту |
+| `finstat-session-expired` | — | `legacy/src/lib/finance/api.ts` (ответ 401), `legacy/src/lib/finance/auth-store.ts` (`logout`, `sessionExpired`) | `legacy/src/app/page.tsx` — очистка данных предыдущего пользователя в `useFinanceStore` и возврат на «Обзор» |
+| `finstat-maintenance` | `{ message }` | `legacy/src/lib/finance/api.ts` (ответ 503) | `legacy/src/app/page.tsx` — полноэкранная заглушка обслуживания |
 | `finflow-custom-icons-changed` | — | `saveCustomIcon` в `legacy/src/lib/finance/category-icon.tsx` | `CustomSvgIcon` в том же файле — перерисовка пользовательских иконок; в `web/` события нет — иконки `custom:` хранятся в самой категории, отрисовка через локальный `CategoryIcon` в `settings-tab.tsx` и ветку `custom:` в `dashboard-tab.tsx` (правка W2) |
 
 Правило: вкладка, кладущая содержимое в строку состояния, обязана вернуть очистку (`content: null`)
 в `useEffect` при уходе со вкладки (`legacy/agent-setup/skills/finflow-feature-dev/SKILL.md`, раздел 3;
 образцы — `transactions-tab.tsx`, `analytics-tab.tsx`).
 
-Кроме именованных событий, включение конвертера валют (`finflow-currency-enabled`) перечитывается по
+Кроме именованных событий, включение конвертера валют (`finstat-currency-enabled`) перечитывается по
 нативным событиям `storage` и `focus` в `useNavItems` (`legacy/src/components/finance/layout/app-layout.tsx`)
 и в `CurrencyBalanceCard` (`legacy/src/components/finance/dashboard/dashboard-tab.tsx`).
 
@@ -246,7 +251,8 @@
 
 **Десктоп (сайдбар `DesktopSidebar`, фиксированный, ширина 216 px, `bg-sidebar` + `sidebar-gradient`):**
 
-- Шапка с логотипом «FinFlow» («Flow» — цветом `text-primary`) и подписью «Финансовый трекер».
+- Шапка с логотипом «FinStat» («Stat» — цветом `text-primary`; в legacy было «FinFlow»/«Flow»)
+  и подписью «Финансовый трекер».
 - Раздел «Навигация»: пункты из `ALL_NAV_ITEMS` — Обзор, Транзакции, Счета, Бюджет, Аналитика,
   Курсы валют (последний — только при включённом конвертере валют). Активный пункт — `bg-primary/10`,
   `text-primary` и вертикальная полоса-индикатор.
@@ -263,7 +269,7 @@
 
 - Слева — раздел-«хлебная крошка» из `TAB_SECTIONS` (Главная / Финансы / Планирование / Аналитика /
   Система) и анимированный заголовок вкладки из `TAB_TITLES`.
-- Справа — `statusContent` из события `finflow-status-content`, `NotificationBell` (только десктоп),
+- Справа — `statusContent` из события `finstat-status-content`, `NotificationBell` (только десктоп),
   меню экспорта (только мобильный), кнопка «Добавить» — открывает глобальный `TransactionFormDialog`
   (`legacy/src/app/page.tsx`).
 
@@ -289,7 +295,7 @@
   из `useFinanceStore`; тема — `useTheme` (цвета сетки и подписей осей графиков).
 - **Блоки:**
   - Карточка приветствия (если нет счетов и операций): три шага-кнопки «Добавьте счёт»,
-    «Запишите транзакцию», «Установите бюджет» — переходы событием `finflow-navigate`.
+    «Запишите транзакцию», «Установите бюджет» — переходы событием `finstat-navigate`.
   - Три сводные карточки: «Общий баланс» (`CurrencyBalanceCard`, `getTotalBalance`; при включённом
     конвертере клик циклически меняет валюту RUB → USD → EUR → CNY, курсы — `fetch('/api/currency')`),
     «Доходы за месяц» и «Расходы за месяц» с изменением в процентах к прошлому месяцу
@@ -338,8 +344,8 @@
   тип (Расход/Доход/Перевод — три кнопки), сумма (число, больше 0), описание, категория (фильтруется
   по типу; для перевода — расходные), счёт, счёт получения (для перевода, должен отличаться), дата
   (`PeriodSelector mode="single"` в `Popover`). Ошибки валидации — под полями.
-- **Строка состояния:** итоги фильтра «Доходы · Расходы · Итого» через `finflow-status-content`.
-- **События:** слушает `finflow-filter-account` (фильтр по счёту из вкладки «Счета»).
+- **Строка состояния:** итоги фильтра «Доходы · Расходы · Итого» через `finstat-status-content`.
+- **События:** слушает `finstat-filter-account` (фильтр по счёту из вкладки «Счета»).
 - **Состояния:** пустой результат — `EmptyState` «Нет транзакций / Попробуйте изменить фильтры…»;
   до гидратации — скелетон.
 - **Особенность:** таблица и бейджи — из `keep-react`, с классами `metal-*`, для которых в тёмной теме
@@ -353,13 +359,13 @@
   из `legacy/src/lib/finance/constants.ts`.
 - **Блоки:** сводка (общий баланс `getTotalBalance`, изменение `getBalanceChange`, состав по типам
   `getAccountTypeSummary`); переключатель вида «карточки/список» (сохраняется в
-  `finflow-accounts-view`, значения `card` | `list`, по умолчанию `list`); сортировка по имени,
+  `finstat-accounts-view`, значения `card` | `list`, по умолчанию `list`); сортировка по имени,
   балансу, типу.
 - **Карточка счёта:** иконка и подпись типа (`cash`, `bank`, `card`, `savings`, `investment`, `credit`),
   баланс, признак «исключён из баланса» (`excludeFromBalance`); для кредита — лимит, процентная ставка,
   льготный период (`gracePeriodDays`, предупреждение при остатке ≤ 7 дней), «Платёж N-го числа»
   (`paymentDueDay`), минимальный платёж, полоса использования лимита. Клик по карточке —
-  `finflow-navigate` на «Транзакции» + `finflow-filter-account`.
+  `finstat-navigate` на «Транзакции» + `finstat-filter-account`.
 - **Диалоги:** `AccountFormDialog` (внутри `accounts-tab.tsx`) — название, тип из шести, начальный
   баланс, цвет из `ACCOUNT_COLORS`, переключатель «Не учитывать в балансе»; при типе `credit` —
   кредитный лимит, ставка, льготный период, день платежа (приводится к 1…31), минимальный платёж.
@@ -375,7 +381,7 @@
 - **Данные:** `budgets`, `transactions`, `categories` из `useFinanceStore`; расходы по категории за
   месяц — `getExpensesByCategoryForMonth`.
 - **Блоки:** навигация по месяцам (стрелки ← →, подпись месяца; передаётся в строку состояния через
-  `finflow-status-content`); сводка; карточки бюджетов с прогрессом: цвет 70 % — зелёный, 70–89 % —
+  `finstat-status-content`); сводка; карточки бюджетов с прогрессом: цвет 70 % — зелёный, 70–89 % —
   жёлтый, ≥ 90 % — красный; подписи «В норме / Внимание / Почти лимит / Превышен!»
   (`getProgressColor`, `getProgressLabel`); сортировка по сумме, тратам, остатку.
 - **Диалоги:** `BudgetFormDialog` — категория (только расходные без бюджета на выбранный месяц при
@@ -392,7 +398,7 @@
 - **Компонент:** `AnalyticsTab` — `legacy/src/components/finance/analytics/analytics-tab.tsx`.
 - **Данные:** `transactions`, `categories`, `accounts`; периоды `Period`: `this-month`, `last-month`,
   `3months`, `6months` (по умолчанию), `year`, `all`.
-- **Переключатель периода** живёт в строке состояния (событие `finflow-status-content`); если за
+- **Переключатель периода** живёт в строке состояния (событие `finstat-status-content`); если за
   текущий месяц операций нет, период автоматически меняется на 6 месяцев.
 - **Блоки:** «Доходы vs Расходы» — `BarChart` (месячные агрегаты `getMonthlyData`; для месячных
   периодов — дневные столбцы); «Расходы по категориям» и «Источники доходов» — `DonutChart` с
@@ -403,7 +409,7 @@
 ### 2.8. Курсы валют
 
 - **Назначение:** курсы валют и показатели ЦБ РФ; видно только при включённом конвертере
-  (`finflow-currency-enabled === 'true'`, `useNavItems` в `legacy/src/components/finance/layout/app-layout.tsx`).
+  (`finstat-currency-enabled === 'true'`, `useNavItems` в `legacy/src/components/finance/layout/app-layout.tsx`).
 - **Компонент:** `CurrencyRatesTab` — `legacy/src/components/finance/currency/currency-rates-tab.tsx`.
 - **Данные:** `fetch('/api/currency?indicators=true')` — курсы, `source: 'cbr' | 'fallback'`,
   показатели ЦБ; история — `fetch('/api/currency?history=true&currency=...&days=30...')`.
@@ -484,7 +490,7 @@
 - **`BackupSettingsForm`:** расписание (`scheduleEnabled`, время `HH:MM`, часовой пояс), локальные
   копии (`localEnabled`, `localKeepDays` — целое ≥ 0), FTP (`ftpEnabled`, хост, порт, пользователь,
   пароль, режим `FtpSecureMode = 'none' | 'explicit' | 'implicit'`, удалённый путь; плейсхолдер
-  `/finflow-backups`).
+  `/finstat-backups`).
 - **`BackupList`:** строка копии — дата, время, размер (`formatBackupSize`), вид (подписи
   «По расписанию / Вручную / Перед восстановлением»), статус FTP («FTP выключен / Ожидает отправки /
   Отправляется / Отправлено на FTP / Ошибка FTP», цвета по статусу); действия: скачать
@@ -597,16 +603,20 @@ form, sheet, sidebar, sonner и т. д.) интерфейсом не импор�
 ### 4.1. Механизм («как есть»)
 
 - Запись: `persistSetting(key, value)` (`legacy/src/lib/finance/settings-utils.ts`) — пишет в
-  `localStorage` ключ `finflow-<key>` и в серверную таблицу `Setting` действием `setSetting`.
+  `localStorage` ключ `finstat-<key>` и в серверную таблицу `Setting` действием `setSetting`.
   Прямой доступ к `localStorage` для настроек запрещён скиллом (`legacy/agent-setup/skills/finflow-feature-dev/SKILL.md`).
+- Переход с FinFlow (R5-5, совместимость): в legacy ключи имели префикс `finflow-`. При запуске
+  интерфейса значения ключей `finflow-*` один раз копируются в `finstat-*` (если новых ещё нет),
+  старые ключи не удаляются. Ключи, существующие только в legacy (`finflow-ai-chat-*`,
+  `finflow-custom-icons`), не переносятся.
 - Чтение: `getLocalSetting(key)` (синхронно, localStorage), `loadSettingsFromDB()` (действие
   `getSettings`), `loadAllSettings()` (база → localStorage → возврат карты).
 - Разовая миграция `migrateLocalStorageToDB()`: переносит перечисленные в `MIGRATABLE_KEYS` ключи из
-  `localStorage` в базу; повтор защищён флагом `finflow-settings-migrated` (`legacy/src/lib/finance/settings-utils.ts`).
+  `localStorage` в базу; повтор защищён флагом `finstat-settings-migrated` (`legacy/src/lib/finance/settings-utils.ts`).
   В `MIGRATABLE_KEYS` входит также `finflow-target-currencies`, который больше нигде не читается
   (пробел, раздел 7).
 - Настройки, не проходящие через `persistSetting`: тема (`theme` — ключ `next-themes` без префикса),
-  вид списка счетов (`finflow-accounts-view`), состояние чата AI (`finflow-ai-chat-messages`,
+  вид списка счетов (`finstat-accounts-view`), состояние чата AI (`finflow-ai-chat-messages`,
   `finflow-ai-chat-pdfs` — файл `legacy/src/components/finance/ai/ai-tab.tsx`, из навигации недоступен),
   пользовательские иконки (`finflow-custom-icons`). Ключи `finflow-ai-chat-*` и `finflow-custom-icons`
   существуют только в legacy: в `web/` вкладка AI и модуль `category-icon.tsx` не перенесены
@@ -623,28 +633,28 @@ form, sheet, sidebar, sonner и т. д.) интерфейсом не импор�
 
 | Ключ localStorage | Ключ Setting | По умолчанию | Назначение | Где читается |
 |---|---|---|---|---|
-| `finflow-accent-color` | `accent-color` | `{ hue: 155, chroma: 0.15 }` («Изумруд») | Акцентный цвет (JSON `{hue, chroma}`); применяется как inline-переменные `--primary`, `--ring`, `--chart-1…3`, `--sidebar-*` | `page.tsx` (переприменение при смене темы), `settings-tab.tsx` |
-| `finflow-font-size` | `font-size` | `16` | Размер шрифта, px → `documentElement.style.fontSize` | `settings-tab.tsx` |
-| `finflow-ui-scale` | `ui-scale` | `100` | Масштаб интерфейса, % → `documentElement.style.zoom` | `settings-tab.tsx` |
-| `finflow-font-family` | `font-family` | `'system'` | Шрифт: `system`, `Inter`, `Roboto`, `Open Sans`, `Nunito`, `Montserrat`, `__custom__` | `settings-tab.tsx` |
-| `finflow-custom-font-name` | `custom-font-name` | — | Имя загруженного файла шрифта | `settings-tab.tsx` |
-| `finflow-custom-font-data` | `custom-font-data` | — | Шрифт как data URL (`@font-face 'FinFlowCustom'`) | `settings-tab.tsx` |
-| `finflow-base-currency` | `base-currency` | `'RUB'` | Базовая валюта | `settings-tab.tsx` |
-| `finflow-currency-enabled` | `currency-enabled` | `'false'` | Конвертер валют; включает вкладку «Курсы валют» и смену валюты на «Обзоре» | `app-layout.tsx` (`useNavItems`), `dashboard-tab.tsx`, `settings-tab.tsx` |
+| `finstat-accent-color` | `accent-color` | `{ hue: 155, chroma: 0.15 }` («Изумруд») | Акцентный цвет (JSON `{hue, chroma}`); применяется как inline-переменные `--primary`, `--ring`, `--chart-1…3`, `--sidebar-*` | `page.tsx` (переприменение при смене темы), `settings-tab.tsx` |
+| `finstat-font-size` | `font-size` | `16` | Размер шрифта, px → `documentElement.style.fontSize` | `settings-tab.tsx` |
+| `finstat-ui-scale` | `ui-scale` | `100` | Масштаб интерфейса, % → `documentElement.style.zoom` | `settings-tab.tsx` |
+| `finstat-font-family` | `font-family` | `'system'` | Шрифт: `system`, `Inter`, `Roboto`, `Open Sans`, `Nunito`, `Montserrat`, `__custom__` | `settings-tab.tsx` |
+| `finstat-custom-font-name` | `custom-font-name` | — | Имя загруженного файла шрифта | `settings-tab.tsx` |
+| `finstat-custom-font-data` | `custom-font-data` | — | Шрифт как data URL (`@font-face 'FinStatCustom'`) | `settings-tab.tsx` |
+| `finstat-base-currency` | `base-currency` | `'RUB'` | Базовая валюта | `settings-tab.tsx` |
+| `finstat-currency-enabled` | `currency-enabled` | `'false'` | Конвертер валют; включает вкладку «Курсы валют» и смену валюты на «Обзоре» | `app-layout.tsx` (`useNavItems`), `dashboard-tab.tsx`, `settings-tab.tsx` |
 | `finflow-target-currencies` | `target-currencies` | — | Заявлен в миграции, не используется | `settings-utils.ts` (только миграция) |
-| `finflow-default-tab` | `default-tab` | `'dashboard'` | Вкладка при запуске | только `settings-tab.tsx` (не применяется при запуске — раздел 7) |
-| `finflow-transaction-period` | `transaction-period` | `'this-month'` | Период операций по умолчанию (дублирует серверный `transactionPeriod` из `getAuth`) | `settings-tab.tsx` |
-| `finflow-number-format` | `number-format` | `'russian'` | Формат чисел | только `settings-tab.tsx` (не применяется — раздел 7) |
-| `finflow-date-format` | `date-format` | `'dd.mm.yyyy'` | Формат даты | только `settings-tab.tsx` (не применяется) |
-| `finflow-week-start` | `week-start` | `'monday'` | Начало недели | только `settings-tab.tsx` (не применяется) |
-| `finflow-confirm-delete` | `confirm-delete` | `'true'` | Подтверждение удаления | только `settings-tab.tsx` (не применяется) |
-| `finflow-budget-notifications` | `budget-notifications` | `'true'` | Уведомления о бюджете | только `settings-tab.tsx` (не подключено к `NotificationBell`) |
-| `finflow-credit-reminders` | `credit-reminders` | `'true'` | Напоминания о платежах | только `settings-tab.tsx` (не подключено) |
-| `finflow-reminder-days` | `reminder-days` | `'7'` | За сколько дней напоминать (1/3/5/7) | только `settings-tab.tsx` (не подключено) |
-| `finflow-notification-sound` | `notification-sound` | `'false'` | Звук уведомлений | только `settings-tab.tsx` (не подключено) |
-| `finflow-display-showAccountType` и ещё 4 (`display-showAccountColor`, `display-groupTransactionsByDate`, `display-showTransactionCategory`, `display-showBudgetProgress`) | `display-…` | `'true'` | Настройки отображения списков | только `settings-tab.tsx` (не применяются во вкладках) |
-| `finflow-accounts-view` | нет (только localStorage) | `'list'` (`'card' | 'list'`) | Вид списка счетов | `accounts-tab.tsx` |
-| `finflow-settings-migrated` | нет | `'true'` после миграции | Флаг разовой миграции | `settings-utils.ts` |
+| `finstat-default-tab` | `default-tab` | `'dashboard'` | Вкладка при запуске | только `settings-tab.tsx` (не применяется при запуске — раздел 7) |
+| `finstat-transaction-period` | `transaction-period` | `'this-month'` | Период операций по умолчанию (дублирует серверный `transactionPeriod` из `getAuth`) | `settings-tab.tsx` |
+| `finstat-number-format` | `number-format` | `'russian'` | Формат чисел | только `settings-tab.tsx` (не применяется — раздел 7) |
+| `finstat-date-format` | `date-format` | `'dd.mm.yyyy'` | Формат даты | только `settings-tab.tsx` (не применяется) |
+| `finstat-week-start` | `week-start` | `'monday'` | Начало недели | только `settings-tab.tsx` (не применяется) |
+| `finstat-confirm-delete` | `confirm-delete` | `'true'` | Подтверждение удаления | только `settings-tab.tsx` (не применяется) |
+| `finstat-budget-notifications` | `budget-notifications` | `'true'` | Уведомления о бюджете | только `settings-tab.tsx` (не подключено к `NotificationBell`) |
+| `finstat-credit-reminders` | `credit-reminders` | `'true'` | Напоминания о платежах | только `settings-tab.tsx` (не подключено) |
+| `finstat-reminder-days` | `reminder-days` | `'7'` | За сколько дней напоминать (1/3/5/7) | только `settings-tab.tsx` (не подключено) |
+| `finstat-notification-sound` | `notification-sound` | `'false'` | Звук уведомлений | только `settings-tab.tsx` (не подключено) |
+| `finstat-display-showAccountType` и ещё 4 (`display-showAccountColor`, `display-groupTransactionsByDate`, `display-showTransactionCategory`, `display-showBudgetProgress`) | `display-…` | `'true'` | Настройки отображения списков | только `settings-tab.tsx` (не применяются во вкладках) |
+| `finstat-accounts-view` | нет (только localStorage) | `'list'` (`'card' | 'list'`) | Вид списка счетов | `accounts-tab.tsx` |
+| `finstat-settings-migrated` | нет | `'true'` после миграции | Флаг разовой миграции | `settings-utils.ts` |
 | `finflow-custom-icons` | нет | `{}` | Пользовательские SVG-иконки категорий | `category-icon.tsx`; в `web/` ключа нет |
 | `finflow-ai-chat-messages`, `finflow-ai-chat-pdfs` | нет | — | История чата AI и PDF-архивы | `ai-tab.tsx` (вкладка недоступна из навигации); в `web/` ключей нет |
 | `theme` | нет | `'system'` | Тема (`next-themes`) | провайдер темы |
@@ -656,7 +666,7 @@ form, sheet, sidebar, sonner и т. д.) интерфейсом не импор�
 
 - **Локальные (устройство):** тема (`theme`), шрифт (`font-family`, `custom-font-name`,
   `custom-font-data`), масштаб (`font-size`, `ui-scale`), а также чисто устройствные ключи
-  (`finflow-accounts-view`, `finflow-custom-icons`, `finflow-ai-chat-*`).
+  (`finstat-accounts-view`, `finflow-custom-icons`, `finflow-ai-chat-*`).
 - **Синхронизируемые:** остальные (`accent-color`, `base-currency`, `currency-enabled`,
   `default-tab`, `transaction-period`, форматы, подтверждения, уведомления, `display-*`).
 - Категория `accent-color` (цветовая тема) к локальным или синхронизируемым — открытое решение,
@@ -724,10 +734,10 @@ inline-переменные на `document.documentElement` (`applyAccentColor` 
 - По умолчанию системный шрифт (`system-ui`): Geist покрывает только латиницу, русский текст —
   системный (`legacy/agent-setup/skills/finflow-ui-conventions/SKILL.md`).
 - Выбор пользователя: Inter, Roboto, Open Sans, Nunito, Montserrat (Google Fonts подключаются
-  динамической ссылкой `loadGoogleFont`) или свой файл (`finflow-custom-font-data`,
-  `@font-face 'FinFlowCustom'`) — `legacy/src/components/finance/settings/settings-tab.tsx`
+  динамической ссылкой `loadGoogleFont`) или свой файл (`finstat-custom-font-data`,
+  `@font-face 'FinStatCustom'`) — `legacy/src/components/finance/settings/settings-tab.tsx`
   (`FONT_FAMILY_OPTIONS`, `GOOGLE_FONT_URLS`).
-- Размер шрифта (`finflow-font-size`, px на `html`) и масштаб (`finflow-ui-scale`, `zoom`) меняются
+- Размер шрифта (`finstat-font-size`, px на `html`) и масштаб (`finstat-ui-scale`, `zoom`) меняются
   глобально — поэтому запрет фиксированных размеров в px.
 - В `web/` выполнено (контракт, раздел 7) — «новое решение»: `next/font/google` убран, Geist и
   Geist Mono подключены локальными файлами (`web/src/fonts.css`, `web/src/fonts/*.woff2`, OFL;
@@ -771,12 +781,12 @@ inline-переменные на `document.documentElement` (`applyAccentColor` 
   переносится на следующий месяц; показываются долг, минимальный платёж и полоса использования лимита.
 - **Колокол:** счётчик с числом уведомлений (до «9+»), красный с пульсацией при срочных
   (`over`/`overdue`), иначе жёлтый; тряска при срочных (`animate-bell-shake`). Клик по уведомлению —
-  переход событием `finflow-navigate` к «Бюджетам» или «Счетам». Пустое состояние —
+  переход событием `finstat-navigate` к «Бюджетам» или «Счетам». Пустое состояние —
   «Нет уведомлений / Все бюджеты и платежи в норме».
 - **Toast-уведомления:** создание повторяющихся транзакций при запуске (`page.tsx`), копирование
   операции, смена пароля, действия администратора и копий, пауза/возобновление регулярного платежа.
-- **Пороги в настройках** (`finflow-budget-notifications`, `finflow-credit-reminders`,
-  `finflow-reminder-days`, `finflow-notification-sound`) сохраняются, но `NotificationBell` их не
+- **Пороги в настройках** (`finstat-budget-notifications`, `finstat-credit-reminders`,
+  `finstat-reminder-days`, `finstat-notification-sound`) сохраняются, но `NotificationBell` их не
   читает — переключатели ни на что не влияют (пробел, раздел 7). Порог «80 %» для предупреждения и
   «7 дней» для напоминания зашиты в код, а не берутся из настроек.
 
@@ -854,7 +864,7 @@ Geist (файлами, не `fontsource`); Google-шрифты выбора по
 в автономном режиме использует тот же экран, что в legacy. **Статус: планируется (R5 — десктоп и
 Android, Tauri IPC); в `web/` пока только HTTP.**
 
-**Решить владельцу:** поведение `finflow-maintenance` в автономном режиме (источник 503 исчезает —
+**Решить владельцу:** поведение `finstat-maintenance` в автономном режиме (источник 503 исчезает —
 либо событие не отправляется, либо используется для «сервер недоступен»), и нужен ли индикатор
 транспорта (HTTP/IPC) в «О приложении».
 
@@ -908,7 +918,7 @@ Android, Tauri IPC); в `web/` пока только HTTP.**
 
 Раздел копий (`BackupSection` и диалог восстановления) работает не только на сервере: те же экраны
 обслуживают локальные копии десктопа/Android через `backup_*` IPC-команды ядра (каталоги копий —
-по контракту, раздел 4.2: `%APPDATA%\FinFlow\backups`, `~/.local/share/finflow/backups`, каталог
+по контракту, раздел 4.2: `%APPDATA%\FinStat\backups`, `~/.local/share/finstat/backups`, каталог
 приложения на Android). FTP-отправка остаётся серверной функцией; на устройстве без сети остаются
 расписание, создание, скачивание и восстановление с локальным входом администратора. Список, статусы
 и подписи (`BACKUP_KIND_LABELS`, `BACKUP_FTP_STATUS_LABELS`) переиспользуются без изменений.
@@ -940,7 +950,7 @@ Android, Tauri IPC); в `web/` пока только HTTP.**
    сборки (предположительно `index.html`/конфиг сборки — решается в `docs/14-release.md`).
 8. **Поле ответа `generateRecurring`** (раздел 7, пункт 15) — решено правкой W1 (03.12.2026):
    целевое поле — `createdCount`, как в `docs/04-api-contract.md` и в
-   `crates/finflow-app/src/actions.rs`; клиент в `web/` теперь читает `createdCount`
+   `crates/finstat-app/src/actions.rs`; клиент в `web/` теперь читает `createdCount`
    (`getCreatedCount` в `web/src/lib/finance/utils.ts`), тост «Повторяющиеся транзакции» и
    перечитывание данных после генерации работают. В legacy дефект остаётся — наследуется
    только при переносе старого кода.

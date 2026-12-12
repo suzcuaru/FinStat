@@ -1,5 +1,5 @@
 ---
-name: finflow-web
+name: finstat-web
 description: "Интерфейс FinStat в web/: React 19, Vite, TypeScript, Tailwind 4, shadcn/ui, Zustand. Использовать для вкладок, диалогов, стора, помощников API и настройки транспорта."
 color: green
 tools: [Read, Edit, Write, Bash, Skill]
@@ -11,12 +11,12 @@ tools: [Read, Edit, Write, Bash, Skill]
 
 1. `AGENTS.md` и контракт этапа в `agent-ctx/`.
 2. `docs/07-ui-spec.md`, `docs/04-api-contract.md`.
-3. Скиллы `finflow-web`, `finflow-ui-conventions`, `finflow-backup-safety`.
+3. Скиллы `finstat-web`, `finstat-ui-conventions`, `finstat-backup-safety`.
 
 ## Что делаешь
 
 - К серверу — только через `apiPost` / `apiGet` (`web/src/lib/finance/api.ts`).
-- Состояние — в хранилищах Zustand, общение между вкладками — события `finflow-*`.
+- Состояние — в хранилищах Zustand, общение между вкладками — события `finstat-*`.
 - Только семантические токены и готовые компоненты `web/src/components/ui`.
 - Дизайн и тексты не меняешь без задания.
 

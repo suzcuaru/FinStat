@@ -1,6 +1,6 @@
 # FinStat — инструкции для агентов
 
-FinFlow — персональный финансовый менеджер на русском языке, переписывается на Rust + Tauri.
+FinStat — персональный финансовый менеджер на русском языке, переписывается на Rust + Tauri.
 Отвечай пользователю на русском.
 
 ## С чего начать
@@ -35,10 +35,10 @@ FinFlow — персональный финансовый менеджер на 
 | Контракты и отчёты | `agent-ctx/`; шаблоны — `templates/` |
 | Прежнее приложение (только чтение) | `legacy/` — референс поведения «как есть» |
 | Интерфейс | `web/` — React 19, Vite, TypeScript, Tailwind 4, shadcn/ui, Zustand |
-| Ядро | `crates/finflow-core` — домен, журнал, SQLite, миграции (с R1) |
-| Сценарии | `crates/finflow-app` — действия приложения, без транспорта (с R2) |
-| AI | `crates/finflow-ai` — `ChatBackend`, `OcrEngine`, менеджер моделей (с R8) |
-| Сервер | `crates/finflow-server` — axum (с R2) |
+| Ядро | `crates/finstat-core` — домен, журнал, SQLite, миграции (с R1) |
+| Сценарии | `crates/finstat-app` — действия приложения, без транспорта (с R2) |
+| AI | `crates/finstat-ai` — `ChatBackend`, `OcrEngine`, менеджер моделей (с R8) |
+| Сервер | `crates/finstat-server` — axum (с R2) |
 | Десктоп и Android | `src-tauri/` (с R5) |
 | Контейнеры | `deploy/` (с R3) |
 | Скрипты | `scripts/` — `backup`, `test`, `build`, `third-party` (`docs/THIRD-PARTY.md`, режим `--check`) |
@@ -82,26 +82,26 @@ FinFlow — персональный финансовый менеджер на 
 
 | Скилл | Когда |
 |---|---|
-| `finflow-backup-safety` | Перед любой правкой: бэкап, работа с базой, копии |
-| `finflow-contracts` | Контракт этапа, задание агенту, отчёт |
-| `finflow-rust` | Любой код на Rust: слои, деньги, транзакции, проверки |
-| `finflow-web` | Любая правка интерфейса в `web/` |
-| `finflow-ui-conventions` | Вёрстка: токены, темы, шрифты (правила прежнего проекта) |
-| `finflow-planning` | Разбить контракт этапа на задачи: файлы, сигнатуры, тесты |
+| `finstat-backup-safety` | Перед любой правкой: бэкап, работа с базой, копии |
+| `finstat-contracts` | Контракт этапа, задание агенту, отчёт |
+| `finstat-rust` | Любой код на Rust: слои, деньги, транзакции, проверки |
+| `finstat-web` | Любая правка интерфейса в `web/` |
+| `finstat-ui-conventions` | Вёрстка: токены, темы, шрифты (правила прежнего проекта) |
+| `finstat-planning` | Разбить контракт этапа на задачи: файлы, сигнатуры, тесты |
 | `k8s-manifest-generator` | Манифесты Kubernetes: одна реплика, `Recreate`, том для SQLite |
-| `finflow-docs` | Написание и правка документации, `TASKS.md`, `PROGRESS.md` |
+| `finstat-docs` | Написание и правка документации, `TASKS.md`, `PROGRESS.md` |
 
 ## Субагенты
 
 | Агент | Роль | Правит код |
 |---|---|---|
-| `finflow-rust` | Ядро, сценарии, сервер на Rust | да |
-| `finflow-tauri` | Десктоп и Android: `src-tauri/` | да |
-| `finflow-web` | Интерфейс `web/` | да |
-| `finflow-qa` | Проверка и отчёт о проблемах | нет |
-| `finflow-writer` | Документация | только `docs/` и отчёты |
-| `finflow-devops` | Контейнеры, compose, Kubernetes, CI | да, только `deploy/`, `.github/`, `docs/11-deploy.md` |
-| `finflow-security` | Аудит безопасности | нет |
+| `finstat-rust` | Ядро, сценарии, сервер на Rust | да |
+| `finstat-tauri` | Десктоп и Android: `src-tauri/` | да |
+| `finstat-web` | Интерфейс `web/` | да |
+| `finstat-qa` | Проверка и отчёт о проблемах | нет |
+| `finstat-writer` | Документация | только `docs/` и отчёты |
+| `finstat-devops` | Контейнеры, compose, Kubernetes, CI | да, только `deploy/`, `.github/`, `docs/11-deploy.md` |
+| `finstat-security` | Аудит безопасности | нет |
 
 Инструкцию роли вставляй в задание целиком. Крупный этап дели на непересекающиеся задачи и запускай параллельно.
 

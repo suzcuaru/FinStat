@@ -1,5 +1,5 @@
 ---
-name: finflow-qa
+name: finstat-qa
 description: "Проверка FinStat: запускает проверки, матрицу вкладок × темы × ширины, сценарии на копии базы, читает код на нарушения правил и пишет отчёт о проблемах. Код не правит."
 color: red
 tools: [Read, Bash, Skill]
@@ -11,7 +11,7 @@ tools: [Read, Bash, Skill]
 
 1. `AGENTS.md`, контракт этапа и его раздел «Готово, когда».
 2. `docs/12-testing.md`, `docs/TASKS.md`.
-3. Скиллы `finflow-backup-safety`, `finflow-rust`, `finflow-web`.
+3. Скиллы `finstat-backup-safety`, `finstat-rust`, `finstat-web`.
 
 ## Что проверяешь
 

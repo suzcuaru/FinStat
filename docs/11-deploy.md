@@ -1,6 +1,6 @@
 # 11. Развёртывание: Docker, compose, Kubernetes
 
-Назначение: как собирается и работает серверный контейнер FinFlow, как он живёт на домашнем сервере, на арендованной машине и в Kubernetes. Версия 5 · 2026-12-03 · статус: на проверке (сверен с файлами `deploy/` и кодом 03.12.2026, задача V5; дополнен по R5-0 — вывод `migrate` и строки журнала при первом запуске; шаг проверки целостности при запуске — задача F).
+Назначение: как собирается и работает серверный контейнер FinStat, как он живёт на домашнем сервере, на арендованной машине и в Kubernetes. Версия 5 · 2026-12-03 · статус: на проверке (сверен с файлами `deploy/` и кодом 03.12.2026, задача V5; дополнен по R5-0 — вывод `migrate` и строки журнала при первом запуске; шаг проверки целостности при запуске — задача F).
 Основание: контракт этапа Д0, раздел 4.6; архитектура — `docs/01-architecture.md`, разделы 6, 8, 10; резервные копии — `docs/10-backups.md`.
 Источник «как есть»: `legacy/Dockerfile`, `legacy/docker-compose.yml`, `legacy/deploy/entrypoint.sh`, `legacy/deploy/Caddyfile`, `legacy/docs/DEPLOY.md`, контракт `legacy/agent-ctx/E3-E4-CONTRACT.md`, отчёт `legacy/agent-ctx/E3-A-docker.md`.
 
@@ -13,7 +13,7 @@
 |---|---|---|
 | Образ | `deploy/Dockerfile` | Собран с кодом R4: три стадии (интерфейс на Bun, сервер на Rust, runtime `debian:bookworm-slim` без root), 145 МБ. В образе нет данных и секретов |
 | Compose | `deploy/docker-compose.yml`, `deploy/Caddyfile`, `deploy/.env.docker.example` | Проверен на пустом томе (R3 и R4): первый пользователь — администратор; данные и сессия переживают пересоздание контейнера; `check` — расхождений нет; `backup create`, планировщик, скачивание и восстановление работают (R4) |
-| Kubernetes | `deploy/kubernetes/finflow.yaml`, `deploy/kubernetes/README.md` | **Не применялись**: кластера на машине нет. Манифесты собраны в один файл, а не по одному на ресурс, как описано ниже |
+| Kubernetes | `deploy/kubernetes/finstat.yaml`, `deploy/kubernetes/README.md` | **Не применялись**: кластера на машине нет. Манифесты собраны в один файл, а не по одному на ресурс, как описано ниже |
 
 Запуск compose: `docker compose -f deploy/docker-compose.yml up -d --build` — приложение на `http://127.0.0.1:3000`.
 Профиль `https` (Caddy) не запускался. Команды `admin set-password` и `backup create` реализованы.
@@ -92,18 +92,18 @@
 
 | Стадия | Базовый образ | Что делает |
 |---|---|---|
-| `web` | `oven/bun:1` (`ARG BUN_IMAGE`) | `COPY web/package.json web/bun.lock` → `bun install --frozen-lockfile` → `COPY web/` → `bun run build`; результат (`web/dist`) копируется в `/srv/web` (`FINFLOW_WEB_DIR`) |
-| `build` | `rust:1-slim-bookworm` (`ARG RUST_IMAGE`) | Копируются `Cargo.toml`, `Cargo.lock` и следом `crates/`, `migrations/` — без отдельного слоя зависимостей; затем `cargo build --${PROFILE} -p finflow-server` (`ARG PROFILE=release`) |
-| `runtime` | `debian:bookworm-slim` | `ca-certificates` и `tzdata`; пользователь `finflow` (uid 10001, `nologin`, домашний каталог `/data`); бинарник → `/usr/local/bin/finflow-server`, статика → `/srv/web` |
+| `web` | `oven/bun:1` (`ARG BUN_IMAGE`) | `COPY web/package.json web/bun.lock` → `bun install --frozen-lockfile` → `COPY web/` → `bun run build`; результат (`web/dist`) копируется в `/srv/web` (`FINSTAT_WEB_DIR`) |
+| `build` | `rust:1-slim-bookworm` (`ARG RUST_IMAGE`) | Копируются `Cargo.toml`, `Cargo.lock` и следом `crates/`, `migrations/` — без отдельного слоя зависимостей; затем `cargo build --${PROFILE} -p finstat-server` (`ARG PROFILE=release`) |
+| `runtime` | `debian:bookworm-slim` | `ca-certificates` и `tzdata`; пользователь `finstat` (uid 10001, `nologin`, домашний каталог `/data`); бинарник → `/usr/local/bin/finstat-server`, статика → `/srv/web` |
 
-Миграции включаются в бинарник при компиляции (`include_str!` в `crates/finflow-core/src/db.rs:14–35`), поэтому в runtime-стадии каталога `migrations/` нет.
+Миграции включаются в бинарник при компиляции (`include_str!` в `crates/finstat-core/src/db.rs:14–35`), поэтому в runtime-стадии каталога `migrations/` нет.
 
 Дополнительно:
 
 - `ENV` задаёт значения по умолчанию (таблица 2.3), `VOLUME ["/data"]`, `EXPOSE 3000`.
-- `HEALTHCHECK` вызывает встроенную команду `finflow-server healthcheck`, а не shell-запрос — уже так в `deploy/Dockerfile` (`--interval=30s --timeout=10s --start-period=10s --retries=3`).
-- `ENTRYPOINT ["finflow-server"]`, `CMD ["serve"]`.
-- В образе никогда не должно быть: файлов базы и копий (`*.db`), секретов (`.finflow-secret`, `.env*`), моделей AI, каталогов `legacy/`, `docs/`, `agent-ctx/`, а также наборов инструментов сборки в runtime-стадии. В `.dockerignore` всё это уже исключено.
+- `HEALTHCHECK` вызывает встроенную команду `finstat-server healthcheck`, а не shell-запрос — уже так в `deploy/Dockerfile` (`--interval=30s --timeout=10s --start-period=10s --retries=3`).
+- `ENTRYPOINT ["finstat-server"]`, `CMD ["serve"]`.
+- В образе никогда не должно быть: файлов базы и копий (`*.db`), секретов (`.finstat-secret`, `.env*`), моделей AI, каталогов `legacy/`, `docs/`, `agent-ctx/`, а также наборов инструментов сборки в runtime-стадии. В `.dockerignore` всё это уже исключено.
 - Кэширование зависимостей Rust: манифесты (`Cargo.toml`, `Cargo.lock`) копируются раньше кода, но следом в тот же слой попадают `crates/` и `migrations/` (`deploy/Dockerfile:19–21`), поэтому смена любого файла `crates/` пересобирает сборку целиком; комментарий в Dockerfile про отдельный слой не выполняется. Полное кэширование зависимостей (заглушки крейтов или `cargo-chef`) — кандидат, см. «Открытые вопросы».
 
 ### 2.2. Каталог данных (том)
@@ -112,53 +112,59 @@
 
 | Путь | Что лежит |
 |---|---|
-| `${DATA_DIR}/db/finflow.db` | База SQLite (источник истины); путь переопределяется `FINFLOW_DB_PATH` |
-| `${DATA_DIR}/backups/app/` | Копии приложения `finflow-<метка>.…` и `manifest.json` (`docs/10-backups.md`) |
+| `${DATA_DIR}/db/finstat.db` | База SQLite (источник истины); путь переопределяется `FINSTAT_DB_PATH` |
+| `${DATA_DIR}/backups/app/` | Копии приложения `finstat-<метка>.…` и `manifest.json` (`docs/10-backups.md`) |
 | `${DATA_DIR}/models/` | Локальные модели AI, если используются на сервере (`docs/01-architecture.md`, раздел 6); планируется (R8), каталог образом не создаётся |
-| `${DATA_DIR}/.finflow-secret` | Секрет шифрования, если `FINFLOW_SECRET` не задан переменной |
+| `${DATA_DIR}/.finstat-secret` | Секрет шифрования, если `FINSTAT_SECRET` не задан переменной |
 
 Права: на Linux контейнер работает от uid 10001; каталог данных, созданный вручную, отдаётся контейнеру командой `chown -R 10001:10001 <каталог>`. На Docker Desktop для Windows и macOS это не требуется (перенесено из `legacy/docs/DEPLOY.md`).
+
+Переход с прежнего имени (R5-5): путь каталога данных в compose не меняется (`./data`), поэтому
+том переживает переименование. Имя файла базы меняется автоматически при первом запуске —
+`finflow.db` переименовывается в `finstat.db` вместе с `-wal` и `-shm` (`docs/01-architecture.md`,
+раздел 10). Если в развёртывании был том с другим именем — сначала перенесите данные и не
+удаляйте старый том, иначе новое развёртывание увидит пустой том.
 
 ### 2.3. Переменные окружения (runtime-контракт)
 
 | Переменная | По умолчанию | Что |
 |---|---|---|
 | `DATA_DIR` | `/data` | Корень данных (том) |
-| `FINFLOW_DB_PATH` | `${DATA_DIR}/db/finflow.db` | Путь к базе; заменяет legacy-переменную `DATABASE_URL` (новое решение) |
+| `FINSTAT_DB_PATH` | `${DATA_DIR}/db/finstat.db` | Путь к базе; заменяет legacy-переменную `DATABASE_URL` (новое решение) |
 | `PORT` | `3000` | Порт внутри контейнера |
 | `HOSTNAME` | `0.0.0.0` | Адрес, на котором слушает сервер внутри контейнера |
-| `FINFLOW_SECRET` | генерируется в `${DATA_DIR}/.finflow-secret` | Ключ шифрования секретов (пароль FTP). Если не задан — 32 случайных байта в файле; читает и создаёт модуль копий при первом обращении к шифрованию, не при старте сервера; права `0600` на unix, повреждённый файл пересоздаётся (сохранённый пароль FTP тогда не расшифровать). Генерация — в бинарнике, не shell-сценарий (новое решение; `crates/finflow-app/src/backups/secret.rs:23–53`) |
+| `FINSTAT_SECRET` | генерируется в `${DATA_DIR}/.finstat-secret` | Ключ шифрования секретов (пароль FTP). Если не задан — 32 случайных байта в файле; читает и создаёт модуль копий при первом обращении к шифрованию, не при старте сервера; права `0600` на unix, повреждённый файл пересоздаётся (сохранённый пароль FTP тогда не расшифровать). Генерация — в бинарнике, не shell-сценарий (новое решение; `crates/finstat-app/src/backups/secret.rs:23–53`) |
 | `TRUST_PROXY` | не задан | `1` — доверять заголовкам обратного прокси: `X-Forwarded-Proto` (признак HTTPS для cookie), `X-Forwarded-For` и `X-Real-IP` (адрес клиента). Включать вместе с профилем `https` |
-| `FINFLOW_JOBS` | `1` | Планировщик копий; выключен только значением `0` |
+| `FINSTAT_JOBS` | `1` | Планировщик копий; выключен только значением `0` |
 | `TZ` | `Europe/Moscow` | Часовой пояс расписания копий |
-| `FINFLOW_WEB_DIR` | `/srv/web` в контейнере | Каталог статики веб-интерфейса |
+| `FINSTAT_WEB_DIR` | `/srv/web` в контейнере | Каталог статики веб-интерфейса |
 
-Откуда значения: `DATA_DIR`, `FINFLOW_WEB_DIR`, `PORT`, `HOSTNAME`, `TZ` зашиты в образ через `ENV` (`deploy/Dockerfile:35–39`); без них бинарник берёт `DATA_DIR=./data`, `FINFLOW_WEB_DIR=web/dist`, `HOSTNAME=127.0.0.1`, `PORT=3000` (`crates/finflow-server/src/main.rs:28–43`). Путь базы подставляет код (`FINFLOW_DB_PATH`, иначе `<DATA_DIR>/db/finflow.db` — `crates/finflow-server/src/main.rs:69–74`), `TRUST_PROXY` — код, `FINFLOW_JOBS` — планировщик (`crates/finflow-app/src/backups/scheduler.rs:31–33`).
+Откуда значения: `DATA_DIR`, `FINSTAT_WEB_DIR`, `PORT`, `HOSTNAME`, `TZ` зашиты в образ через `ENV` (`deploy/Dockerfile:35–39`); без них бинарник берёт `DATA_DIR=./data`, `FINSTAT_WEB_DIR=web/dist`, `HOSTNAME=127.0.0.1`, `PORT=3000` (`crates/finstat-server/src/main.rs:28–43`). Путь базы подставляет код (`FINSTAT_DB_PATH`, иначе `<DATA_DIR>/db/finstat.db` — `crates/finstat-server/src/main.rs:69–74`), `TRUST_PROXY` — код, `FINSTAT_JOBS` — планировщик (`crates/finstat-app/src/backups/scheduler.rs:31–33`).
 
 ### 2.4. Порядок запуска и остановка
 
 Поток запуска по плану — `docs/01-architecture.md`, раздел 10; ниже — как реально работает `serve`.
 
-Запуск контейнера (`serve`; `crates/finflow-server/src/main.rs:215–263`):
+Запуск контейнера (`serve`; `crates/finstat-server/src/main.rs:215–263`):
 
 1. Чтение конфигурации из переменных окружения.
-2. Определение пути базы (`FINFLOW_DB_PATH`, иначе `<DATA_DIR>/db/finflow.db`) и создание каталога базы; ошибка — сообщение и код выхода 1. Отдельных проверок из `legacy/deploy/entrypoint.sh` («существует, но не каталог», «недоступен для записи» с подсказкой `chown`) нет — при отказе выводится общий текст ошибки; см. «Открытые вопросы».
-3. Миграции базы (`docs/01-architecture.md`, раздел 7; `crates/finflow-core/src/db.rs:96–162`): применяются недостающие; применённые по журналу `_prisma_migrations` вносятся в `_finflow_migrations` без выполнения; база старого формата без журналов принимается со сверкой исходной схемы с базовой миграцией (`docs/02-data-model.md`, раздел 4). Ошибка миграций — остановка с кодом 1: контейнер не должен работать с неперенесённой базой. Строка журнала сервера при запуске: `База: <путь> (применено миграций: N, распознано Prisma: M)`; при принятии базы старого формата к ней добавляется `; принята база старого формата без журнала миграций` (R5-0).
-4. Журнал пользователей строится сразу после миграций (`prepare_ledgers`, `crates/finflow-app/src/store.rs`), до планировщика копий: первая копия не снимается с базы без журнала (R5, `docs/02-data-model.md`, раздел 4). Если журнал строился, в журнале сервера появляется строка `Журнал построен для пользователей: N` — как правило, при первом запуске.
-5. Проверка целостности журнала (`verify_ledger_integrity`, `finflow_core::ledger_integrity`): записи, не сходящиеся в ноль, или расхождения остатков счетов с журналом прерывают запуск — сообщение с количеством и подсказкой выполнить `finflow-server check`, код выхода 1, база не меняется (решение владельца 03.12.2026: блокировать оба случая).
-6. Планировщик копий, если `FINFLOW_JOBS` не `0` (`docs/10-backups.md`); отправки, прерванные прошлым запуском процесса, помечаются `failed` и повторяются первым тактом.
+2. Определение пути базы (`FINSTAT_DB_PATH`, иначе `<DATA_DIR>/db/finstat.db`) и создание каталога базы; ошибка — сообщение и код выхода 1. Отдельных проверок из `legacy/deploy/entrypoint.sh` («существует, но не каталог», «недоступен для записи» с подсказкой `chown`) нет — при отказе выводится общий текст ошибки; см. «Открытые вопросы».
+3. Миграции базы (`docs/01-architecture.md`, раздел 7; `crates/finstat-core/src/db.rs:96–162`): применяются недостающие; применённые по журналу `_prisma_migrations` вносятся в `_finstat_migrations` без выполнения; база старого формата без журналов принимается со сверкой исходной схемы с базовой миграцией (`docs/02-data-model.md`, раздел 4). Ошибка миграций — остановка с кодом 1: контейнер не должен работать с неперенесённой базой. Строка журнала сервера при запуске: `База: <путь> (применено миграций: N, распознано Prisma: M)`; при принятии базы старого формата к ней добавляется `; принята база старого формата без журнала миграций` (R5-0).
+4. Журнал пользователей строится сразу после миграций (`prepare_ledgers`, `crates/finstat-app/src/store.rs`), до планировщика копий: первая копия не снимается с базы без журнала (R5, `docs/02-data-model.md`, раздел 4). Если журнал строился, в журнале сервера появляется строка `Журнал построен для пользователей: N` — как правило, при первом запуске.
+5. Проверка целостности журнала (`verify_ledger_integrity`, `finstat_core::ledger_integrity`): записи, не сходящиеся в ноль, или расхождения остатков счетов с журналом прерывают запуск — сообщение с количеством и подсказкой выполнить `finstat-server check`, код выхода 1, база не меняется (решение владельца 03.12.2026: блокировать оба случая).
+6. Планировщик копий, если `FINSTAT_JOBS` не `0` (`docs/10-backups.md`); отправки, прерванные прошлым запуском процесса, помечаются `failed` и повторяются первым тактом.
 7. Слушатель на `HOSTNAME:PORT`.
 
-Секрет — не шаг запуска: `FINFLOW_SECRET` из окружения либо чтение/создание `${DATA_DIR}/.finflow-secret` выполняется модулем копий при первом обращении к шифрованию пароля FTP (`crates/finflow-app/src/backups/secret.rs:23–53`).
+Секрет — не шаг запуска: `FINSTAT_SECRET` из окружения либо чтение/создание `${DATA_DIR}/.finstat-secret` выполняется модулем копий при первом обращении к шифрованию пароля FTP (`crates/finstat-app/src/backups/secret.rs:23–53`).
 
 Проверка целостности при запуске (шаг 5) считает то же, что команда `check` (раздел 2.6), но в журнал сервера попадает только количество; отчёт с остатками даёт `check`. В контейнере при отказе под завершается с кодом 1 и перезапускается политикой; базу нужно проверить и при необходимости восстановить из копии (раздел 2.9).
 
-Остановка: `SIGTERM` (или Ctrl+C) запускает плавную остановку axum — сервер перестаёт принимать новые соединения и дожидается завершения текущих (`crates/finflow-server/src/main.rs:259–285`); в Kubernetes на это отведено `terminationGracePeriodSeconds: 30`. Отдельного чекпоинта WAL нет — базу закрывает пул соединений при выходе. Поведение не проверено тестом — см. «Открытые вопросы».
+Остановка: `SIGTERM` (или Ctrl+C) запускает плавную остановку axum — сервер перестаёт принимать новые соединения и дожидается завершения текущих (`crates/finstat-server/src/main.rs:259–285`); в Kubernetes на это отведено `terminationGracePeriodSeconds: 30`. Отдельного чекпоинта WAL нет — базу закрывает пул соединений при выходе. Поведение не проверено тестом — см. «Открытые вопросы».
 
 ### 2.5. Проверка здоровья
 
 - Маршрут: `GET /api/health` → `{ "ok": true, "version": "<версия>" }` (`agent-ctx/R0-TOOLS-CONTRACT.md`; реализован в R0-3).
-- Команда `finflow-server healthcheck` — для `HEALTHCHECK` и стартовой пробы Kubernetes: сама открывает `GET /api/health` на `127.0.0.1:PORT` и даёт код выхода 0 при ответе `HTTP 200`, 1 иначе (`crates/finflow-server/src/main.rs:191–213`). Пробы `readiness`/`liveness` в Kubernetes обращаются к тому же маршруту через `httpGet` (раздел 2.8).
+- Команда `finstat-server healthcheck` — для `HEALTHCHECK` и стартовой пробы Kubernetes: сама открывает `GET /api/health` на `127.0.0.1:PORT` и даёт код выхода 0 при ответе `HTTP 200`, 1 иначе (`crates/finstat-server/src/main.rs:191–213`). Пробы `readiness`/`liveness` в Kubernetes обращаются к тому же маршруту через `httpGet` (раздел 2.8).
 
 ### 2.6. Команды контейнера
 
@@ -169,7 +175,7 @@
 | `check` | реализована (R1-4) | Применить миграции, затем сверить журнал со счетами: счётчики счетов, записей и проводок, несходящиеся записи, расхождения остатков; при расхождении — код выхода 1 |
 | `healthcheck` | реализована (R0-3) | Ответ `/api/health` в коде выхода |
 | `version` | реализована | Версия бинарника |
-| `admin set-password <имя>` | реализована (R2) | Задать пароль учётной записи по имени без входа (утерянный пароль, чаще всего администратора); пароль — в `FINFLOW_NEW_PASSWORD` |
+| `admin set-password <имя>` | реализована (R2) | Задать пароль учётной записи по имени без входа (утерянный пароль, чаще всего администратора); пароль — в `FINSTAT_NEW_PASSWORD` |
 | `backup create` | реализована (R4) | Применить миграции и создать копию (`kind: manual`) в `<DATA_DIR>/backups/app` без входа и без запуска сервера; печатает путь и размер |
 
 ### 2.7. docker-compose
@@ -177,50 +183,50 @@
 Реальный файл — `deploy/docker-compose.yml` (проверен на пустом томе). Отличия от legacy: нет `DATABASE_URL`, публикация по умолчанию только на `127.0.0.1`, healthcheck встроенной командой.
 
 ```yaml
-# FinFlow — локальный запуск в контейнере.
+# FinStat — локальный запуск в контейнере.
 #   docker compose -f deploy/docker-compose.yml up -d --build
 # Приложение доступно на http://127.0.0.1:3000 (только с этой машины по умолчанию).
 # Переменные — в файле deploy/.env.docker (образец: deploy/.env.docker.example).
-name: finflow
+name: finstat
 
 services:
   app:
     build:
       context: ..
       dockerfile: deploy/Dockerfile
-    image: finflow-server:local
+    image: finstat-server:local
     restart: unless-stopped
     ports:
-      # По умолчанию — только локальная машина. Открыть в сеть: FINFLOW_BIND=0.0.0.0
-      - "${FINFLOW_BIND:-127.0.0.1}:${FINFLOW_PORT:-3000}:3000"
+      # По умолчанию — только локальная машина. Открыть в сеть: FINSTAT_BIND=0.0.0.0
+      - "${FINSTAT_BIND:-127.0.0.1}:${FINSTAT_PORT:-3000}:3000"
     env_file:
       - path: ./.env.docker
         required: false
     environment:
       DATA_DIR: /data
-      FINFLOW_DB_PATH: /data/db/finflow.db
+      FINSTAT_DB_PATH: /data/db/finstat.db
       PORT: "3000"
       HOSTNAME: 0.0.0.0
       # Ключ шифрования секретов (пароль FTP); пусто — генерируется при первом запуске
-      # и сохраняется в /data/.finflow-secret.
-      FINFLOW_SECRET: ${FINFLOW_SECRET:-}
+      # и сохраняется в /data/.finstat-secret.
+      FINSTAT_SECRET: ${FINSTAT_SECRET:-}
       TZ: ${TZ:-Europe/Moscow}
       # Планировщик копий: 1 — включён, 0 — выключен.
-      FINFLOW_JOBS: ${FINFLOW_JOBS:-1}
+      FINSTAT_JOBS: ${FINSTAT_JOBS:-1}
       # 1 — доверять заголовкам обратного прокси (включить вместе с профилем https).
       TRUST_PROXY: ${TRUST_PROXY:-}
     volumes:
-      # Данные на хосте: база (db/finflow.db), копии (backups/app), секрет.
+      # Данные на хосте: база (db/finstat.db), копии (backups/app), секрет.
       # Перенос на другую машину — копия каталога целиком.
-      - "${FINFLOW_DATA:-./data}:/data"
+      - "${FINSTAT_DATA:-./data}:/data"
     healthcheck:
-      test: ["CMD", "finflow-server", "healthcheck"]
+      test: ["CMD", "finstat-server", "healthcheck"]
       interval: 30s
       timeout: 10s
       retries: 5
       start_period: 15s
 
-  # HTTPS-прокси. Включение: в .env.docker задать FINFLOW_DOMAIN=… и TRUST_PROXY=1,
+  # HTTPS-прокси. Включение: в .env.docker задать FINSTAT_DOMAIN=… и TRUST_PROXY=1,
   # затем docker compose -f deploy/docker-compose.yml --profile https up -d
   caddy:
     image: caddy:2
@@ -229,11 +235,11 @@ services:
     depends_on:
       - app
     ports:
-      - "${FINFLOW_HTTP_BIND:-0.0.0.0}:80:80"
-      - "${FINFLOW_HTTP_BIND:-0.0.0.0}:443:443"
-      - "${FINFLOW_HTTP_BIND:-0.0.0.0}:443:443/udp"
+      - "${FINSTAT_HTTP_BIND:-0.0.0.0}:80:80"
+      - "${FINSTAT_HTTP_BIND:-0.0.0.0}:443:443"
+      - "${FINSTAT_HTTP_BIND:-0.0.0.0}:443:443/udp"
     environment:
-      FINFLOW_DOMAIN: ${FINFLOW_DOMAIN:-localhost}
+      FINSTAT_DOMAIN: ${FINSTAT_DOMAIN:-localhost}
     volumes:
       - ./Caddyfile:/etc/caddy/Caddyfile:ro
       - caddy_data:/data
@@ -246,29 +252,29 @@ volumes:
 
 Правила профиля HTTPS (перенесены из `legacy/docker-compose.yml`, `legacy/deploy/Caddyfile`, `legacy/agent-ctx/E3-A-docker.md`):
 
-- В `.env.docker` задаются `FINFLOW_DOMAIN=finflow.example.com` и `TRUST_PROXY=1`; запуск: `docker compose -f deploy/docker-compose.yml --profile https up -d`.
-- Caddyfile переносится из `legacy/deploy/Caddyfile` без изменений: сайт `{$FINFLOW_DOMAIN:localhost}`, `reverse_proxy app:3000`, HSTS; сертификат Let's Encrypt Caddy получает и продлевает сам.
+- В `.env.docker` задаются `FINSTAT_DOMAIN=finstat.example.com` и `TRUST_PROXY=1`; запуск: `docker compose -f deploy/docker-compose.yml --profile https up -d`.
+- Caddyfile переносится из `legacy/deploy/Caddyfile` без изменений: сайт `{$FINSTAT_DOMAIN:localhost}`, `reverse_proxy app:3000`, HSTS; сертификат Let's Encrypt Caddy получает и продлевает сам.
 - `TRUST_PROXY=1` ставится в `.env.docker`, а не в профиле: профили compose не могут менять окружение другого сервиса.
 
 ### 2.8. Kubernetes
 
-Манифесты созданы в R3 — одним файлом `deploy/kubernetes/finflow.yaml` (с `README.md` рядом); они ни разу не
+Манифесты созданы в R3 — одним файлом `deploy/kubernetes/finstat.yaml` (с `README.md` рядом); они ни разу не
 применялись к кластеру. Значения в файле: PVC 1 ГиБ; `replicas: 1`, стратегия `Recreate`,
 `terminationGracePeriodSeconds: 30`; `securityContext` — `runAsNonRoot`, uid/gid и `fsGroup` 10001;
-ресурсы `requests` 50m CPU и 64Mi, `limits` — только память 512Mi; `startupProbe` — `finflow-server healthcheck` раз в 5 с
+ресурсы `requests` 50m CPU и 64Mi, `limits` — только память 512Mi; `startupProbe` — `finstat-server healthcheck` раз в 5 с
 (до 12 неудач), `readinessProbe` и `livenessProbe` — `/api/health` (10 с и 30 с); Service `80 → http`;
-Ingress класса `nginx` с TLS и аннотацией `proxy-body-size: 8m`; `TRUST_PROXY=1` и `FINFLOW_JOBS=1`
+Ingress класса `nginx` с TLS и аннотацией `proxy-body-size: 8m`; `TRUST_PROXY=1` и `FINSTAT_JOBS=1`
 в ConfigMap. Все ресурсы — в одном файле, в порядке следования:
 
 | Ресурс | Содержание |
 |---|---|
-| Namespace `finflow` | Отдельное пространство имён |
-| ConfigMap `finflow` | Несекретное окружение: `DATA_DIR`, `FINFLOW_DB_PATH`, `PORT`, `HOSTNAME`, `TZ`, `FINFLOW_JOBS=1`, `TRUST_PROXY=1` |
-| Secret `finflow` | `FINFLOW_SECRET` со значением-заглушкой `CHANGE-ME` — заполнить перед применением (32 случайных байта в base64, генерация описана в `README.md`); файл с манифестами хранится в git, настоящее значение коммитить нельзя |
-| PersistentVolumeClaim `finflow-data` | Том `ReadWriteOnce`, 1 ГиБ — под `DATA_DIR`: база, копии, секрет |
-| Deployment `finflow` | Один под, стратегия `Recreate`, не root, пробы, лимиты |
-| Service `finflow` | Внутренний сервис `80 → http` |
-| Ingress `finflow` | Вход извне с TLS; класс `nginx` и домен-пример `finflow.example.com` заменить под свою установку (аннотация `proxy-body-size: 8m`) |
+| Namespace `finstat` | Отдельное пространство имён |
+| ConfigMap `finstat` | Несекретное окружение: `DATA_DIR`, `FINSTAT_DB_PATH`, `PORT`, `HOSTNAME`, `TZ`, `FINSTAT_JOBS=1`, `TRUST_PROXY=1` |
+| Secret `finstat` | `FINSTAT_SECRET` со значением-заглушкой `CHANGE-ME` — заполнить перед применением (32 случайных байта в base64, генерация описана в `README.md`); файл с манифестами хранится в git, настоящее значение коммитить нельзя |
+| PersistentVolumeClaim `finstat-data` | Том `ReadWriteOnce`, 1 ГиБ — под `DATA_DIR`: база, копии, секрет |
+| Deployment `finstat` | Один под, стратегия `Recreate`, не root, пробы, лимиты |
+| Service `finstat` | Внутренний сервис `80 → http` |
+| Ingress `finstat` | Вход извне с TLS; класс `nginx` и домен-пример `finstat.example.com` заменить под свою установку (аннотация `proxy-body-size: 8m`) |
 
 Рядом — `deploy/kubernetes/README.md`: что сделать до применения (собрать образ и заменить `image`, задать
 секрет, указать домен и класс контроллера, при необходимости размер тома), команды применения и проверки,
@@ -279,19 +285,19 @@ Ingress класса `nginx` с TLS и аннотацией `proxy-body-size: 8m
 - Реплика ровно одна (`replicas: 1`): SQLite — один файл, второй под на том же томе означал бы повреждение данных.
 - Стратегия `Recreate`: новый под стартует только после остановки старого. `RollingUpdate` запрещён — два живых пода на одной базе недопустимы. Обновление идёт с короткой паузой.
 - `ReadWriteOnce`: том монтируется одним узлом. Если узлов несколько, под после перезапуска может переехать — пауза будет длиннее.
-- Не root: `securityContext` с `runAsNonRoot: true`, `runAsUser: 10001`, `runAsGroup: 10001`, `fsGroup: 10001` (права на том для непривилегированного пользователя) — так в `finflow.yaml`.
+- Не root: `securityContext` с `runAsNonRoot: true`, `runAsUser: 10001`, `runAsGroup: 10001`, `fsGroup: 10001` (права на том для непривилегированного пользователя) — так в `finstat.yaml`.
 - Пробы: `startupProbe` с запасом на время миграций, затем `readinessProbe` и `livenessProbe`. В файле стартовая проба — встроенная команда `healthcheck`, остальные — `/api/health`; значения приведены выше и на кластере не выверялись.
 - Ресурсы: `requests` 50m CPU и 64Mi памяти, `limits` — только память 512Mi — заданы в файле как начальные; пересматриваются после наблюдения за настоящей базой.
-- Обновление: `kubectl set image` (или правка `finflow.yaml` и `kubectl apply -f deploy/kubernetes/`). Старый под получает `SIGTERM` и уходит; новый проходит порядок запуска из раздела 2.4, миграции применяются до открытия сервиса.
+- Обновление: `kubectl set image` (или правка `finstat.yaml` и `kubectl apply -f deploy/kubernetes/`). Старый под получает `SIGTERM` и уходит; новый проходит порядок запуска из раздела 2.4, миграции применяются до открытия сервиса.
 - Проверка, что данные пережили перезапуск пода: создать заметную операцию, удалить под (`kubectl delete pod`), дождаться старта нового, убедиться, что операция на месте и `kubectl get pvc` показывает привязанный том.
 - Резервные копии в Kubernetes — выбор между планировщиком внутри процесса и CronJob:
 
 | Вариант | Плюсы | Минусы |
 |---|---|---|
-| Планировщик в процессе (`FINFLOW_JOBS=1`) | Как в legacy; без внешних компонентов; копии пишутся в тот же том (`${DATA_DIR}/backups/app`) | Копии живут на том же PVC, что и база: отказ тома губит и базу, и копии |
+| Планировщик в процессе (`FINSTAT_JOBS=1`) | Как в legacy; без внешних компонентов; копии пишутся в тот же том (`${DATA_DIR}/backups/app`) | Копии живут на том же PVC, что и база: отказ тома губит и базу, и копии |
 | CronJob | Копии можно писать на другой том или наружу | Отдельный под должен читать живую базу SQLite согласованным способом; `ReadWriteOnce` не даёт смонтировать том на другом узле — нужен `ReadWriteMany`, affinity на тот же узел или запуск через тот же контейнер; заметно сложнее |
 
-  Рекомендация: планировщик в процессе (`FINFLOW_JOBS=1`) как в legacy, а вынос копий за пределы тома — существующей отправкой на FTP (`docs/10-backups.md`) или снапшотом тома средствами хранилища. CronJob не рекомендуются до тех пор, пока не появится реальная потребность и проверенное решение о доступе к тому.
+  Рекомендация: планировщик в процессе (`FINSTAT_JOBS=1`) как в legacy, а вынос копий за пределы тома — существующей отправкой на FTP (`docs/10-backups.md`) или снапшотом тома средствами хранилища. CronJob не рекомендуются до тех пор, пока не появится реальная потребность и проверенное решение о доступе к тому.
 - Helm-чарт контрактом не предусмотрен; манифесты применяются обычным `kubectl apply -f deploy/kubernetes/`. Нужен ли Helm в дополнение — открытый вопрос владельца (`docs/00-overview.md`, раздел 7).
 
 ### 2.9. Сценарии эксплуатации (целевые)
@@ -299,20 +305,20 @@ Ingress класса `nginx` с TLS и аннотацией `proxy-body-size: 8m
 Источники: `legacy/docs/DEPLOY.md` (порядок переносится), целевые отличия помечены. Файл compose лежит в
 `deploy/`, поэтому команды даются с `-f deploy/docker-compose.yml` (из корня репозитория).
 
-- Первый запуск на свежей машине: `docker compose -f deploy/docker-compose.yml up -d --build` — по умолчанию порт опубликован на `127.0.0.1`; открыть `http://127.0.0.1:3000`, создать администратора (первая учётная запись — администратор, `docs/01-architecture.md`); только потом открывать доступ (`FINFLOW_BIND` или профиль `https`). Проверка: `docker compose -f deploy/docker-compose.yml ps` — статус `healthy`; журналы: `docker compose -f deploy/docker-compose.yml logs -f app`.
+- Первый запуск на свежей машине: `docker compose -f deploy/docker-compose.yml up -d --build` — по умолчанию порт опубликован на `127.0.0.1`; открыть `http://127.0.0.1:3000`, создать администратора (первая учётная запись — администратор, `docs/01-architecture.md`); только потом открывать доступ (`FINSTAT_BIND` или профиль `https`). Проверка: `docker compose -f deploy/docker-compose.yml ps` — статус `healthy`; журналы: `docker compose -f deploy/docker-compose.yml logs -f app`.
 - Обновление: скопировать каталог данных (см. «Копия тома вручную» ниже), затем новый образ и `docker compose -f deploy/docker-compose.yml up -d --build`. Миграции применяются при старте нового контейнера. Откат: прежний тег образа; если новая версия успела изменить схему — восстановить каталог данных из копии, сделанной перед обновлением.
 - Перенос на другую машину: остановить (`docker compose -f deploy/docker-compose.yml down`), скопировать каталог данных целиком (база, копии, секрет) и `.env.docker`, поднять на новой машине. Ничего дополнительно настраивать не нужно.
-- Утерянный пароль администратора: команда `finflow-server admin set-password <имя>` с паролем в переменной `FINFLOW_NEW_PASSWORD` задаёт новый пароль без входа (реализована, R2); внутри контейнера — `docker compose -f deploy/docker-compose.yml exec app env FINFLOW_NEW_PASSWORD='<новый пароль>' finflow-server admin set-password <имя>`. Если администраторов несколько — восстановление из копии через интерфейс (`docs/10-backups.md`). Править хеш пароля в базе вручную нельзя — как и в legacy (`legacy/docs/DEPLOY.md`).
-- Домашний сервер: вариант 1 — VPN (WireGuard/Tailscale), приложение остаётся на `127.0.0.1`, профиль HTTPS не нужен; вариант 2 — домен с A-записью и пробросом 80/443, `.env.docker` с `FINFLOW_DOMAIN` и `TRUST_PROXY=1`, запуск `docker compose -f deploy/docker-compose.yml --profile https up -d`.
-- Арендованная машина (VPS): Docker и проект на сервере; первый запуск с `FINFLOW_BIND=127.0.0.1`; администратор создаётся через SSH-туннель (`ssh -L 3000:127.0.0.1:3000`); файрвол наружу — только 22, 80, 443; порт 3000 не открывать.
-- Копия тома вручную: при остановленном приложении (`docker compose -f deploy/docker-compose.yml down`, скопировать каталог, `up -d`); «на живую» — только страховочная копия `db/finflow.db` одной командой целиком (SQLite может быть в середине записи).
-- Секрет: при утере `${DATA_DIR}/.finflow-secret` (или при смене `FINFLOW_SECRET` в окружении) расшифровать сохранённый пароль FTP нельзя — его придётся ввести заново; остальные данные от секрета не зависят (перенесено из `legacy/docs/DEPLOY.md`).
+- Утерянный пароль администратора: команда `finstat-server admin set-password <имя>` с паролем в переменной `FINSTAT_NEW_PASSWORD` задаёт новый пароль без входа (реализована, R2); внутри контейнера — `docker compose -f deploy/docker-compose.yml exec app env FINSTAT_NEW_PASSWORD='<новый пароль>' finstat-server admin set-password <имя>`. Если администраторов несколько — восстановление из копии через интерфейс (`docs/10-backups.md`). Править хеш пароля в базе вручную нельзя — как и в legacy (`legacy/docs/DEPLOY.md`).
+- Домашний сервер: вариант 1 — VPN (WireGuard/Tailscale), приложение остаётся на `127.0.0.1`, профиль HTTPS не нужен; вариант 2 — домен с A-записью и пробросом 80/443, `.env.docker` с `FINSTAT_DOMAIN` и `TRUST_PROXY=1`, запуск `docker compose -f deploy/docker-compose.yml --profile https up -d`.
+- Арендованная машина (VPS): Docker и проект на сервере; первый запуск с `FINSTAT_BIND=127.0.0.1`; администратор создаётся через SSH-туннель (`ssh -L 3000:127.0.0.1:3000`); файрвол наружу — только 22, 80, 443; порт 3000 не открывать.
+- Копия тома вручную: при остановленном приложении (`docker compose -f deploy/docker-compose.yml down`, скопировать каталог, `up -d`); «на живую» — только страховочная копия `db/finstat.db` одной командой целиком (SQLite может быть в середине записи).
+- Секрет: при утере `${DATA_DIR}/.finstat-secret` (или при смене `FINSTAT_SECRET` в окружении) расшифровать сохранённый пароль FTP нельзя — его придётся ввести заново; остальные данные от секрета не зависят (перенесено из `legacy/docs/DEPLOY.md`).
 
 ## 3. Открытые вопросы
 
 - Кэширование зависимостей Rust в образе: сейчас `crates/` копируется в слой сборки, и смена любого файла пересобирает всё; перейти на заглушки крейтов или `cargo-chef`. Не сделано.
 - Плавная остановка: семантика `SIGTERM` в axum + sqlx (завершение запросов, чекпоинт WAL, код выхода) не проверена тестом.
-- Точные значения проб и лимитов ресурсов Kubernetes не выверены (время миграций на реальной базе неизвестно): в `finflow.yaml` стоят начальные значения, проверить на кластере.
+- Точные значения проб и лимитов ресурсов Kubernetes не выверены (время миграций на реальной базе неизвестно): в `finstat.yaml` стоят начальные значения, проверить на кластере.
 - Планировщик копий при обновлении контейнера (`Recreate`): отправка на FTP или восстановление, попавшие в момент остановки, прерываются. Отправка повторится при старте (`docs/10-backups.md`), восстановление нужно повторить вручную; ждать ли завершения — открыто.
 - HTTPS с настоящим доменом и Let's Encrypt не проверялась (в legacy проверена только валидность конфига Caddy).
 - Сборка образа для arm64 (в legacy образ собирался только для linux/amd64) — нужно ли, если появится машина на ARM.

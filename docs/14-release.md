@@ -17,7 +17,7 @@
 ### 2.1. Версионирование
 
 - Семантическое версионирование `МАЖОР.МИНОР.ПАТЧ`: несовместимые изменения контракта API или схемы базы — `МАЖОР`; новые сценарии и платформы — `МИНОР`; исправления — `ПАТЧ`.
-- Единый источник версии — корневой `Cargo.toml` workspace (`[workspace.package] version = "0.1.0"`). Пакеты наследуют версию через `version.workspace = true`; бинарник отдаёт её командой `finflow-server version` и в `GET /api/health` → `{ ok, version }` (реализовано в R0-3, `crates/finflow-server/src/main.rs`).
+- Единый источник версии — корневой `Cargo.toml` workspace (`[workspace.package] version = "0.1.0"`). Пакеты наследуют версию через `version.workspace = true`; бинарник отдаёт её командой `finstat-server version` и в `GET /api/health` → `{ ok, version }` (реализовано в R0-3, `crates/finstat-server/src/main.rs`).
 - Версии `web/package.json` и `src-tauri/tauri.conf.json` должны совпадать с версией workspace при каждом выпуске. 03.12.2026 владелец решил: версия одна — `0.1.0` (workspace, `web/package.json`, бейдж в настройках); `src-tauri/` появится в R5 с тем же значением. Как поддерживается совпадение при выпуске (скрипт или чек-лист) — открытый вопрос.
 - Внутри одного `МАЖОР` HTTP-контракт (`docs/04-api-contract.md`) и формат копий (`docs/10-backups.md`) сохраняются; клиент старой версии продолжает работать с новым сервером.
 
@@ -36,8 +36,8 @@
 
 | Платформа | Артефакты | Как собирается |
 |---|---|---|
-| Windows | NSIS-установщик: `target\release\bundle\nsis\FinFlow_0.1.0_x64-setup.exe` | `scripts\package.bat` — `bunx @tauri-apps/cli@<версия> build -b nsis --features custom-protocol` (`docs/13-build.md`, раздел 3.1) |
-| Linux | `.deb` и `.AppImage`: `target\desktop-linux\FinFlow_0.1.0_amd64.deb`, `FinFlow_0.1.0_amd64.AppImage` | `scripts/package-docker.sh` (или `.bat`) — сборка в контейнере `deploy/Dockerfile.desktop`, выгрузка `docker build --output` |
+| Windows | NSIS-установщик: `target\release\bundle\nsis\FinStat_0.1.0_x64-setup.exe` | `scripts\package.bat` — `bunx @tauri-apps/cli@<версия> build -b nsis --features custom-protocol` (`docs/13-build.md`, раздел 3.1) |
+| Linux | `.deb` и `.AppImage`: `target\desktop-linux\FinStat_0.1.0_amd64.deb`, `FinStat_0.1.0_amd64.AppImage` | `scripts/package-docker.sh` (или `.bat`) — сборка в контейнере `deploy/Dockerfile.desktop`, выгрузка `docker build --output` |
 | Android | APK | `tauri android build --apk` с подписью (команды закрепляет контракт R9) |
 | Сервер | Образ Docker с тегами, compose-файл, манифесты | `docker build` из `deploy/Dockerfile` после `scripts\test.bat` (`docs/11-deploy.md`, раздел 2.1) |
 
@@ -58,12 +58,19 @@ Windows проверяет владелец, установка и запуск 
   требует включённого Windows Script Host (VBScript) на сборочной машине — замечание из документации
   Tauri, на машине владельца не проверено.
 - Категория приложений — `Finance` (`category` в `tauri.conf.json`): значение `Office` Tauri CLI
-  отвергал («invalid category»). Значок установщика — временный (нужен `.ico`); издатель — `FinFlow`.
+  отвергал («invalid category»). Значок — из `scripts\icons.ts`: мастер-файлы `web/public/icon.svg`
+  и `favicon.svg`, набор `src-tauri/icons` собран (R5-4); издатель — `FinStat`.
+- Идентификатор пакета — `app.finstat.desktop` (был `app.finflow.desktop`). Установщик FinStat не
+  заменяет установленную FinFlow: в «Программах и компонентах» остаются обе. Порядок перехода:
+  сначала запустить FinStat один раз (данные переносятся при первом запуске), затем удалить старую
+  FinFlow. Деинсталлятор старой версии удаляет `$APPDATA\app.finflow.desktop` и
+  `$LOCALAPPDATA\app.finflow.desktop` — только при отмеченном «удалить данные приложения»;
+  каталог данных `%APPDATA%\FinFlow` он не трогает.
 
 #### 2.3.2. Linux
 
 - **AppImage** — самодостаточный файл без установки; на части дистрибутивов для запуска нужен libfuse2 (не проверено). Для AppImage нужны значки PNG (`deploy/Dockerfile.desktop`, стадия `bundle-appimage`; linuxdeploy скачивается с GitHub на этом шаге).
-- **deb** — для Debian/Ubuntu; программа ставится в систему, данные остаются в `~/.local/share/finflow` (`docs/01-architecture.md`, раздел 6). Собран в контейнере `rust:1-slim-bookworm` (Debian 12): пакет рассчитан на системы с теми же или более новыми библиотеками.
+- **deb** — для Debian/Ubuntu; программа ставится в систему, данные остаются в `~/.local/share/finstat` (`docs/01-architecture.md`, раздел 6). Собран в контейнере `rust:1-slim-bookworm` (Debian 12): пакет рассчитан на системы с теми же или более новыми библиотеками.
 - Сборка выполняется на Linux или в контейнере (реализовано в R5-2); задача CI — открытый вопрос.
 
 #### 2.3.3. Android
@@ -75,13 +82,13 @@ Windows проверяет владелец, установка и запуск 
 #### 2.3.4. Сервер
 
 - Публикация под тегами `X.Y.Z` и `latest` — целевое решение; реестра образов пока нет (открытый вопрос раздела 5). Обновление и откат — сменой тега (`docs/11-deploy.md`, раздел 2.9).
-- compose-файл и манифесты Kubernetes идут в репозитории. Compose собирает образ сам: `image: finflow-server:local` со сборкой из корня репозитория, запуск — `docker compose -f deploy/docker-compose.yml up -d --build` (`deploy/docker-compose.yml`). Переменной `FINFLOW_TAG` нет.
+- compose-файл и манифесты Kubernetes идут в репозитории. Compose собирает образ сам: `image: finstat-server:local` со сборкой из корня репозитория, запуск — `docker compose -f deploy/docker-compose.yml up -d --build` (`deploy/docker-compose.yml`). Переменной `FINSTAT_TAG` нет.
 - В образе никогда не должно быть базы, копий, секретов, моделей и инструментов сборки — `docs/11-deploy.md`, раздел 2.1.
-- Состояние: образ собирается `deploy/Dockerfile` (интерфейс на Bun, сервер на Rust, runtime `debian:bookworm-slim` без root, `HEALTHCHECK` через `finflow-server healthcheck`); проверен на коде R4 — 145 МБ; на финальном коде не пересобран (R4-8, `docs/TASKS.md`).
+- Состояние: образ собирается `deploy/Dockerfile` (интерфейс на Bun, сервер на Rust, runtime `debian:bookworm-slim` без root, `HEALTHCHECK` через `finstat-server healthcheck`); проверен на коде R4 — 145 МБ; на финальном коде не пересобран (R4-8, `docs/TASKS.md`).
 
 #### 2.3.5. Чего не должно быть ни в одном артефакте
 
-- Файлов базы (`*.db`), копий, секретов (`.finflow-secret`, `.env*`), моделей AI, каталогов `legacy/`, `docs/`, `agent-ctx/` и вообще каких-либо данных владельца. Противоположность из legacy — база `db/custom.db`, включённая в пакет через `extraResources`, — в целевую систему не переносится.
+- Файлов базы (`*.db`), копий, секретов (`.finstat-secret`, `.env*`), моделей AI, каталогов `legacy/`, `docs/`, `agent-ctx/` и вообще каких-либо данных владельца. Противоположность из legacy — база `db/custom.db`, включённая в пакет через `extraResources`, — в целевую систему не переносится.
 - Тестовых данных и тестов; отладочных файлов и журналов.
 
 ### 2.4. Подпись кода
@@ -97,8 +104,8 @@ Windows проверяет владелец, установка и запуск 
 
 1. Документация сверена с кодом: каждый документ, затронутый с прошлого выпуска, обновлён в том же этапе; выборочно сверены правила с реализацией.
 2. Полная матрица проверок пройдена: `scripts\test.bat` (Rust + web), контрактные HTTP-тесты, матрица интерфейса 7 × 2 × 2 с чистой консолью (`docs/12-testing.md`, раздел 1.6), проверки на устройствах из `docs/12-testing.md`, раздел 1.7.
-3. Бэкап и миграция проверены на копии реальной базы: копия → обновление до выпускной версии → `finflow-server check` без расхождений → откат на предыдущую версию по `docs/11-deploy.md`, раздел 2.9.
-4. Версии синхронизированы: workspace `Cargo.toml`, `web/package.json`, `src-tauri/tauri.conf.json` (появится в R5) — одно значение; `finflow-server version` показывает его.
+3. Бэкап и миграция проверены на копии реальной базы: копия → обновление до выпускной версии → `finstat-server check` без расхождений → откат на предыдущую версию по `docs/11-deploy.md`, раздел 2.9.
+4. Версии синхронизированы: workspace `Cargo.toml`, `web/package.json`, `src-tauri/tauri.conf.json` (появится в R5) — одно значение; `finstat-server version` показывает его.
 5. Сторонние лицензии обновлены: `bun scripts/third-party.ts` перегенерировал `docs/THIRD-PARTY.md` по `Cargo.lock` и
    `web/bun.lock`, `bun scripts/third-party.ts --check` проходит; в артефактах нет компонентов класса «копилево»;
    тексты лицензий, которые нужно передавать пользователям (шрифты Geist — `web/src/fonts/LICENSE-*.txt`), попадают
@@ -116,9 +123,9 @@ Windows проверяет владелец, установка и запуск 
 | Android | Ручная установка нового APK с той же подписью (обновление без удаления) |
 
 При старте (`serve`) сервер после миграций и построения журналов сверяет журнал со счетами: несходящиеся
-записи прерывают запуск — сообщение с количеством и подсказкой запустить `finflow-server check` в stderr,
+записи прерывают запуск — сообщение с количеством и подсказкой запустить `finstat-server check` в stderr,
 код выхода 1, база не меняется. Расхождения остатков счетов с журналом прерывают запуск так же
-(решение владельца 03.12.2026): подробности даёт `finflow-server check`, исправление — восстановление
+(решение владельца 03.12.2026): подробности даёт `finstat-server check`, исправление — восстановление
 из копии (`docs/01-architecture.md`, раздел 10).
 
 Об автообновлении десктопа (Tauri updater): плагин обновлений Tauri 2 умеет проверять endpoint и применять подписанные манифесты, но требует ключевой пары, хостинга манифестов и HTTPS-адреса — дополнительная инфраструктура ради нескольких машин. Рекомендация: в R10 выпускать с ручным обновлением; плагин updater рассмотреть после того, как устройств станет заметно больше одного и появится место, где публиковать манифесты. Окончательное решение — контракт R10.
@@ -126,7 +133,7 @@ Windows проверяет владелец, установка и запуск 
 ## 5. Открытые вопросы
 
 - Синхронизация версий workspace, `web/package.json` и `tauri.conf.json`: скриптом при выпуске или по чек-листу вручную. Значения выровнены 03.12.2026 (`0.1.0` везде, раздел 2.1); способ поддержки при выпуске не выбран.
-- Лицензия FinFlow — MIT: файл `LICENSE` в корне репозитория, `license = "MIT"` в `Cargo.toml` (решение владельца 03.12.2026; пакеты остаются `publish = false`). Условия сторонних компонентов — `docs/THIRD-PARTY.md`.
+- Лицензия FinStat — MIT: файл `LICENSE` в корне репозитория, `license = "MIT"` в `Cargo.toml` (решение владельца 03.12.2026; пакеты остаются `publish = false`). Условия сторонних компонентов — `docs/THIRD-PARTY.md`.
   файла `LICENSE` в репозитории нет (`docs/THIRD-PARTY.md`, раздел 9) — решить до первого выпуска.
 - Подпись Windows (Authenticode): покупать сертификат или выпускать без подписи со предупреждением SmartScreen.
 - Где публикуются артефакты выпуска: GitHub Releases (требует разрешения владельца на отправку) или каталог на собственном сервере; реестра образов Docker тоже нет (раздел 2.3.4).

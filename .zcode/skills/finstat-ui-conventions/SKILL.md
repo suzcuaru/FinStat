@@ -1,10 +1,10 @@
 ---
-name: finflow-ui-conventions
-description: "Use when writing or restyling FinFlow interface code: any component under src/components/finance, a new dialog, table, card, sticky panel, chart or settings control. Covers the token rules that keep light and dark themes working, the sticky header and status bar pattern, modal styling, fonts and the known Keep React pitfalls."
-when_to_use: "Любая вёрстка или правка стиля в FinFlow: вкладка, диалог, таблица, закреплённая панель, график, настройка внешнего вида."
+name: finstat-ui-conventions
+description: "Use when writing or restyling FinStat interface code: any component under src/components/finance, a new dialog, table, card, sticky panel, chart or settings control. Covers the token rules that keep light and dark themes working, the sticky header and status bar pattern, modal styling, fonts and the known Keep React pitfalls."
+when_to_use: "Любая вёрстка или правка стиля в FinStat: вкладка, диалог, таблица, закреплённая панель, график, настройка внешнего вида."
 ---
 
-# FinFlow: правила интерфейса
+# FinStat: правила интерфейса
 
 > Перенесено из прежнего проекта. Пути вида `src/...` здесь означают `web/src/...`; путь `legacy/src/...` — файл в прежнем приложении. Шрифты и `globals.css` лежат в `web/src/`.
 
@@ -47,7 +47,7 @@ when_to_use: "Любая вёрстка или правка стиля в FinFlo
 - Подвкладки настроек — `sticky top-0 z-10 bg-background` с нижней границей.
 - Исключение — нижняя строка состояния и нижняя мобильная панель: они намеренно стеклянные (`bg-card/50 backdrop-blur-2xl`). Это единственные места с блюром, не добавляй его в шапку и фильтры.
 
-Вкладка кладёт своё содержимое в строку состояния событием `finflow-status-content` и очищает его в `useEffect` (подробности — скилл `finflow-feature-dev`).
+Вкладка кладёт своё содержимое в строку состояния событием `finstat-status-content` и очищает его в `useEffect` (подробности — скилл `legacy/agent-setup/skills/finflow-feature-dev/SKILL.md`).
 
 ## Модальные окна
 
@@ -57,7 +57,7 @@ when_to_use: "Любая вёрстка или правка стиля в FinFlo
 
 - По умолчанию — системный шрифт (`system-ui`). Geist подключён через `next/font` и покрывает только латиницу, поэтому для русского текста рассчитывай на системный.
 - Пользователь может выбрать Inter, Roboto, Open Sans, Nunito, Montserrat или загрузить свой файл (`FONT_FAMILY_OPTIONS`, `GOOGLE_FONT_URLS` в `settings-tab.tsx`). Не задавай `font-family` в компонентах — шрифт меняется глобально.
-- Пользователь меняет размер шрифта и масштаб интерфейса (`finflow-font-size`, `finflow-ui-scale`). Не фиксируй высоты и ширину текстовых блоков в `px` — используй `rem`/`em` и `min-h-*`.
+- Пользователь меняет размер шрифта и масштаб интерфейса (`finstat-font-size`, `finstat-ui-scale`). Не фиксируй высоты и ширину текстовых блоков в `px` — используй `rem`/`em` и `min-h-*`.
 
 ## Мобильная версия
 

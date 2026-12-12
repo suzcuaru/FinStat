@@ -9,7 +9,7 @@
 | Инструмент | Зачем | На машине владельца (30.11.2026) |
 |---|---|---|
 | Rust (rustup, stable) | Workspace, Tauri | Установлен, 1.100.0. По умолчанию GNU (`x86_64-pc-windows-gnu`) — на нём собирается и Tauri |
-| Минимальная версия Rust | `rust-version` в корневом `Cargo.toml` | **1.88** — её требует `suppaftp` 13.1 (отправка копий на FTP, R4). У крейта `finflow-desktop` своя — **1.90** (требование Tauri 2.12). Проверено на 1.100 |
+| Минимальная версия Rust | `rust-version` в корневом `Cargo.toml` | **1.88** — её требует `suppaftp` 13.1 (отправка копий на FTP, R4). У крейта `finstat-desktop` своя — **1.90** (требование Tauri 2.12). Проверено на 1.100 |
 | Компоновщик MSVC (VS Build Tools, «Разработка классических приложений на C++») | Не требуется: Windows и Tauri собираются на GNU | **Не установлен и не нужен** — решение владельца 03.12.2026 (R0-1 закрыт), Windows SDK не ставится |
 | Bun | `web/`: установка, тесты, сборка; скрипты бэкапа | 1.4.2 |
 | Node.js | Tauri CLI и зависимости `web/` | 24.11.0 |
@@ -21,7 +21,7 @@
 `rust-toolchain.toml` закрепляет канал `stable` и компоненты `rustfmt`, `clippy`. На Windows сборка идёт
 на установленном по умолчанию GNU-инструментарии, переключать toolchain не нужно.
 
-### 1.1. Десктоп: крейт `finflow-desktop` (`src-tauri/`)
+### 1.1. Десктоп: крейт `finstat-desktop` (`src-tauri/`)
 
 - Член workspace; версия и лицензия наследуются от workspace, минимум Rust свой — 1.90. Ветки Tauri
   закреплены по этому минимуму: tauri `>=2.12, <2.13`, tauri-plugin-dialog `2.8.x`, tauri-build `2.7.x`.
@@ -30,9 +30,9 @@
   после проверок базы (`app.windows` пуст).
 - **Компонента `custom-protocol`.** Интерфейс встраивается в exe только с ней; release-exe, собранный
   без неё, открывает dev-адрес и без запущенного Vite не работает. Сборка на пользователе:
-  `cargo build --release -p finflow-desktop --features custom-protocol`. Отладочная сборка —
-  `cargo build -p finflow-desktop`.
-- Запуск: `target\release\finflow-desktop.exe` (или `target\debug\...` для отладочной). Значок приложения
+  `cargo build --release -p finstat-desktop --features custom-protocol`. Отладочная сборка —
+  `cargo build -p finstat-desktop`.
+- Запуск: `target\release\finstat-desktop.exe` (или `target\debug\...` для отладочной). Значок приложения
   — временный, набор по умолчанию (`src-tauri/icons/`: `icon.ico`, `32x32.png`, `128x128.png`,
   `128x128@2x.png`, `icon.png`); настоящий выберет владелец (R5-2).
 - Особенность GNU-сборок: MinGW вшивает в каждый exe свой манифест (`default-manifest.o`), который
@@ -46,7 +46,7 @@
 
 1. **Перед правками кода — резервная копия:** `scripts\backup.bat` (Windows) или `scripts/backup.sh`.
    Архив кода — в `backups/code/`, копия базы (если задана) — в `backups/db/`, хранение 7 дней
-   (`BACKUP_KEEP_DAYS`, `0` — не удалять). База задаётся `--db <путь>` или `FINFLOW_DB_PATH`.
+   (`BACKUP_KEEP_DAYS`, `0` — не удалять). База задаётся `--db <путь>` или `FINSTAT_DB_PATH`.
 2. **Сборка — только через скрипт:** `scripts\build.bat` или `scripts/build.sh`: бэкап → проверки → сборка.
    Скрипт не собирает, если проверки не прошли.
 3. **Тесты — перед каждой сборкой** и после каждой задачи.
@@ -60,8 +60,8 @@
 | Проверки | `scripts\test.bat` | `scripts/test.sh` |
 | Сборка | `scripts\build.bat` | `scripts/build.sh` |
 | Проверки Rust | `cargo fmt --check`, `cargo clippy -D warnings`, `cargo test` | те же |
-| Десктоп: отладочная сборка | `cargo build -p finflow-desktop` | те же |
-| Десктоп: сборка для работы | `cargo build --release -p finflow-desktop --features custom-protocol` | те же |
+| Десктоп: отладочная сборка | `cargo build -p finstat-desktop` | те же |
+| Десктоп: сборка для работы | `cargo build --release -p finstat-desktop --features custom-protocol` | те же |
 | Десктоп: упаковка Windows (NSIS) | `scripts\package.bat` | `scripts/package.sh` |
 | Десктоп: упаковка Linux в контейнере | `scripts\package-docker.bat` | `scripts/package-docker.sh` |
 | Интерфейс: установка | `bun install` в `web/` | те же |
@@ -75,8 +75,8 @@
 Что делают сценарии (созданы в R0, дополнены в R4 и R5-1a):
 - `scripts\test`: `cargo fmt --all --check` → `cargo clippy --all-targets -- -D warnings` → `cargo test --all`
   (тесты десктопа из `src-tauri/tests/ipc.rs` входят в workspace); затем убирает временные каталоги и файлы
-  проверок старше 10 минут (имена `finflow-<имя теста>-…` во временном каталоге, включая
-  `finflow-startup-test-*`, `finflow-desktop-ipc-test-*` и `finflow-import-test-*`); затем в `web/` —
+  проверок старше 10 минут (имена `finstat-<имя теста>-…` во временном каталоге, включая
+  `finstat-startup-test-*`, `finstat-desktop-ipc-test-*` и `finstat-import-test-*`); затем в `web/` —
   `bun run lint`, `typecheck`, `test`. Заканчивается `OK checks passed`.
 - `scripts\build`: `scripts\backup` (пропускается только при `SKIP_BACKUP=1` — по просьбе владельца) →
   `scripts\test`; если проверки прошли — `cargo build --release` и `bun run build` в `web/`.
@@ -91,12 +91,12 @@
 
 - **Windows (NSIS):** `scripts\package.bat` (в Git Bash — `cmd //c "scripts\\package.bat"`); на Linux
   тот же путь — `scripts/package.sh`. Скрипт вызывает `bunx @tauri-apps/cli@<версия> build -b nsis
-  --features custom-protocol`; результат — `target\release\bundle\nsis\FinFlow_0.1.0_x64-setup.exe`.
+  --features custom-protocol`; результат — `target\release\bundle\nsis\FinStat_0.1.0_x64-setup.exe`.
 - **Linux (deb и AppImage):** на машине с Linux — `scripts/package.sh` (цели `deb` и `appimage`,
   результат в `target/release/bundle/`); на Windows-машине — в контейнере:
   `scripts\package-docker.bat` или `scripts/package-docker.sh` собирает образ из
   `deploy/Dockerfile.desktop` и выгружает артефакты через `docker build --output` в
-  `target\desktop-linux\`: `FinFlow_0.1.0_amd64.deb` и `FinFlow_0.1.0_amd64.AppImage`.
+  `target\desktop-linux\`: `FinStat_0.1.0_amd64.deb` и `FinStat_0.1.0_amd64.AppImage`.
 - **Tauri CLI.** Вызывается через `bunx`, версия закреплена переменной `TAURI_CLI_VERSION`
   (по умолчанию `2.12.6` — ветка крейта `tauri` `>=2.12, <2.13`; переопределяется переменной
   окружения). Инструменты упаковки (NSIS, плагины, загрузчик WebView2; для AppImage — linuxdeploy)
@@ -112,7 +112,7 @@
   каталога `backups` в корне репозитория, баз `*.db`, секретов `.env*` и файлов больше 512 МБ.
   Имя: `backups/code/code-<ГГГГММДД-ЧЧММСС>.zip`.
 - Каталоги с именем `backups` внутри исходников (`legacy/src/lib/finance/backups/`,
-  `crates/finflow-app/src/backups/`) в архив попадают: до 02.12.2026 правило действовало на любом уровне,
+  `crates/finstat-app/src/backups/`) в архив попадают: до 02.12.2026 правило действовало на любом уровне,
   и модуль копий не попадал в архивы. То же правило исправлено в `.gitignore` (`/backups/`, `/data/`,
   `/models/` — только корень): из-за него git не замечал 18 эталонных файлов `legacy/`.
 - База копируется командой `VACUUM INTO` через открытие только для чтения; копия проверяется `PRAGMA integrity_check`.

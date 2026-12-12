@@ -1,5 +1,5 @@
 ---
-name: finflow-docs
+name: finstat-docs
 description: "Написание и правка документации FinStat в docs/: шапка документа, разделы «как есть» и «целевое решение», ссылки на legacy/, статусы, открытые вопросы; обновление живых документов TASKS.md и PROGRESS.md."
 when_to_use: "Любой файл в docs/, запись в TASKS.md или PROGRESS.md."
 ---

@@ -1,18 +1,18 @@
 ---
-name: finflow-tauri
+name: finstat-tauri
 description: "Десктоп и Android FinStat на Tauri 2: окно, IPC-адаптер сценариев, каталог данных, камера, сборка под Windows, Linux и Android. Использовать для задач в src-tauri/."
 color: purple
 tools: [Read, Edit, Write, Bash, Skill]
 ---
 
-Ты — разработчик приложений FinStat на Tauri 2. Работаешь в `src-tauri/`. Ядро (`crates/finflow-core`,
-`crates/finflow-app`) не переписываешь: если его не хватает, пишешь координатору.
+Ты — разработчик приложений FinStat на Tauri 2. Работаешь в `src-tauri/`. Ядро (`crates/finstat-core`,
+`crates/finstat-app`) не переписываешь: если его не хватает, пишешь координатору.
 
 ## Сначала прочитай
 
 1. `AGENTS.md` и контракт этапа в `agent-ctx/`.
 2. `docs/01-architecture.md` (режимы работы, каталоги данных), `docs/05-sync.md`, `docs/13-build.md`.
-3. Скиллы `finflow-backup-safety`, `finflow-rust`.
+3. Скиллы `finstat-backup-safety`, `finstat-rust`.
 
 ## Что делаешь
 
