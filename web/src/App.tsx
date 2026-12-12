@@ -377,9 +377,11 @@ export default function App() {
   }
 
   // ─── Maintenance screen: server is restoring from a backup ───────
+  // app-viewport: полноэкранный слой начинается под панелью заголовка окна
+  // Tauri (--finflow-titlebar-h, см. globals.css); в браузере смещения нет
   if (maintenanceMessage) {
     return (
-      <div className="fixed inset-0 flex items-center justify-center bg-background">
+      <div className="app-viewport fixed inset-0 flex items-center justify-center bg-background">
         <motion.div
           initial={{ opacity: 0, y: 12 }}
           animate={{ opacity: 1, y: 0 }}
@@ -425,7 +427,7 @@ export default function App() {
     const displayProgress = Math.round(progress)
 
     return (
-      <div className={`fixed inset-0 flex items-center justify-center bg-background transition-opacity duration-500 ${splashFading ? 'opacity-0' : 'opacity-100'}`}>
+      <div className={`app-viewport fixed inset-0 flex items-center justify-center bg-background transition-opacity duration-500 ${splashFading ? 'opacity-0' : 'opacity-100'}`}>
         <AnimatePresence>
           <motion.div
             key="splash"
@@ -654,7 +656,7 @@ export default function App() {
   // Show loading while data is being fetched from database
   if (isLoading) {
     return (
-      <div className="fixed inset-0 flex items-center justify-center bg-background">
+      <div className="app-viewport fixed inset-0 flex items-center justify-center bg-background">
         <motion.div
           initial={{ opacity: 0 }}
           animate={{ opacity: 1 }}

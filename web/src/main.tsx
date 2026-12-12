@@ -11,11 +11,15 @@ import './fonts.css'
 import './globals.css'
 import App from './App'
 import { Providers } from '@/components/providers/providers'
+import { WindowTitleBar } from '@/components/finance/layout/title-bar'
 import { Toaster } from '@/components/ui/toaster'
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
     <Providers>
+      {/* Своя панель заголовка окна Tauri: монтируется на всех экранах
+          (заставка, вход, приложение); в браузере не рисуется (R5-3) */}
+      <WindowTitleBar />
       <App />
     </Providers>
     <Toaster />

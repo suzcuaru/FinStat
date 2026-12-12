@@ -1,0 +1,15 @@
+{
+  "$schema": "../gen/schemas/desktop-schema.json",
+  "identifier": "default",
+  "description": "Своя панель заголовка окна (R5-3): свернуть, развернуть/восстановить, закрыть, перетаскивание, состояние «развёрнуто» и подписка на изменение размера окна. Без широких наборов вроде core:window:default; команды IPC приложения (api_post, auth_* и другие) прав не требуют.",
+  "windows": ["main"],
+  "permissions": [
+    "core:window:allow-minimize",
+    "core:window:allow-toggle-maximize",
+    "core:window:allow-is-maximized",
+    "core:window:allow-close",
+    "core:window:allow-start-dragging",
+    "core:event:allow-listen",
+    "core:event:allow-unlisten"
+  ]
+}

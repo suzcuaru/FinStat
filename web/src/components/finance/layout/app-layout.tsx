@@ -230,7 +230,7 @@ function DesktopSidebar({
   }
 
   return (
-    <aside className="fixed inset-y-0 left-0 z-30 flex w-[216px] flex-col border-r border-border/50 bg-sidebar overflow-hidden sidebar-gradient">
+    <aside className="fixed bottom-0 left-0 top-[var(--finflow-titlebar-h)] z-30 flex w-[216px] flex-col border-r border-border/50 bg-sidebar overflow-hidden sidebar-gradient">
       {/* Full-width accent stripe at top */}
       <div className="absolute top-0 left-0 right-0 h-[2px] bg-gradient-to-r from-primary/80 via-primary to-primary/60 z-10" />
 
@@ -543,7 +543,7 @@ function ContentHeader({
   statusContent?: React.ReactNode
 }) {
   return (
-    <header className="sticky top-0 z-20 flex items-center justify-between border-b border-border/30 bg-background px-4 md:px-6 h-14 relative shadow-[0_1px_3px_0_oklch(0_0_0/0.04)] dark:shadow-[0_1px_3px_0_oklch(0_0_0/0.2)]">
+    <header className="sticky top-[var(--finflow-titlebar-h)] z-20 flex items-center justify-between border-b border-border/30 bg-background px-4 md:px-6 h-14 relative shadow-[0_1px_3px_0_oklch(0_0_0/0.04)] dark:shadow-[0_1px_3px_0_oklch(0_0_0/0.2)]">
       <div className="flex items-center gap-2.5">
         {/* Breadcrumb-like section indicator */}
         {!isMobile && (
@@ -667,7 +667,9 @@ export function AppLayout({
   if (isMobile) {
     return (
       <TooltipProvider delayDuration={200}>
-        <div className="flex min-h-svh flex-col bg-background">
+        {/* Отступ корня — высота панели заголовка окна Tauri (--finflow-titlebar-h,
+            в браузере ноль), чтобы шапка и содержимое не оказались под ней */}
+        <div className="flex min-h-svh flex-col bg-background pt-[var(--finflow-titlebar-h)]">
           <ContentHeader
             activeTab={activeTab}
             onAddTransaction={onAddTransaction}
@@ -700,7 +702,9 @@ export function AppLayout({
 
   return (
     <TooltipProvider delayDuration={200}>
-      <div className="flex min-h-svh">
+      {/* Отступ корня — высота панели заголовка окна Tauri (--finflow-titlebar-h,
+          в браузере ноль), чтобы шапка и содержимое не оказались под ней */}
+      <div className="flex min-h-svh pt-[var(--finflow-titlebar-h)]">
         {/* Fixed sidebar */}
         <DesktopSidebar
           activeTab={activeTab}

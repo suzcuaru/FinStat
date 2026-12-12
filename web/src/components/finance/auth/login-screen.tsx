@@ -168,7 +168,9 @@ export function LoginScreen() {
 
   if (isLoading) {
     return (
-      <div className="fixed inset-0 flex items-center justify-center bg-background">
+      // app-viewport: слой начинается под панелью заголовка окна Tauri
+      // (--finflow-titlebar-h, см. globals.css); в браузере смещения нет
+      <div className="app-viewport fixed inset-0 flex items-center justify-center bg-background">
         <div className="flex flex-col items-center gap-4">
           <div className="h-16 w-16 rounded-2xl bg-primary/10 animate-pulse" />
           <div className="h-4 w-32 bg-muted rounded animate-pulse" />
@@ -178,7 +180,7 @@ export function LoginScreen() {
   }
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center overflow-hidden">
+    <div className="app-viewport fixed inset-0 z-50 flex items-center justify-center overflow-hidden">
       {/* Deep gradient background */}
       <div className="absolute inset-0 bg-gradient-to-br from-slate-900 via-teal-950 to-slate-950 dark:from-slate-950 dark:via-teal-950/80 dark:to-slate-950" />
 

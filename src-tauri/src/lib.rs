@@ -12,11 +12,12 @@ use finflow_app::auth::UserRow;
 use finflow_app::dispatch::AppState;
 use finflow_app::{auth, ctx::Ctx, AppError};
 
-/// Заголовок и размеры главного окна — как в прежнем Electron-приложении
-/// (`legacy/electron/main.ts`, настройки `BrowserWindow`).
+/// Заголовок окна (виден в панели задач и Alt-Tab; в самом окне своя панель
+/// заголовка — компонент `WindowTitleBar` интерфейса). Размеры — R5-3:
+/// базовый 1120×720, минимальный 820×560 (пожелание владельца 12.12.2026).
 const WINDOW_TITLE: &str = "FinFlow — Финансовый дашборд";
-const WINDOW_SIZE: (f64, f64) = (1400.0, 900.0);
-const WINDOW_MIN_SIZE: (f64, f64) = (800.0, 600.0);
+const WINDOW_SIZE: (f64, f64) = (1120.0, 720.0);
+const WINDOW_MIN_SIZE: (f64, f64) = (820.0, 560.0);
 
 /// Сессия в памяти процесса: одна вошедшая учётная запись или ни одной.
 /// Без cookie и токенов на клиенте: при запуске сессии нет, пользователь входит заново.
@@ -549,6 +550,9 @@ fn setup(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Error>> {
         .title(WINDOW_TITLE)
         .inner_size(WINDOW_SIZE.0, WINDOW_SIZE.1)
         .min_inner_size(WINDOW_MIN_SIZE.0, WINDOW_MIN_SIZE.1)
+        // Окно без системной рамки: заголовок и кнопки рисует интерфейс
+        // (`WindowTitleBar`), права — в `src-tauri/capabilities/`.
+        .decorations(false)
         .build()?;
     Ok(())
 }
