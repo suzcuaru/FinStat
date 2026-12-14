@@ -851,20 +851,20 @@ export function DashboardTab() {
             </div>
           </CardHeader>
           <CardContent className="pt-0">
-            <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-5">
+            <div className="grid gap-3 grid-cols-1 min-[560px]:grid-cols-2 min-[820px]:grid-cols-3 min-[1180px]:grid-cols-5">
               {/* Top spending category */}
               {(() => {
                 const topCat = getTopSpendingCategory(transactions, categories, activeMonthDate)
                 return (
-                  <div className="relative flex items-center gap-3 rounded-lg border border-border/50 bg-muted/20 p-3">
+                  <div className="relative flex items-start gap-2.5 rounded-lg border border-border/50 bg-muted/20 p-2.5">
                     <div
-                      className="flex size-9 shrink-0 items-center justify-center rounded-lg insight-icon-pulse"
+                      className="flex size-8 shrink-0 items-center justify-center rounded-lg insight-icon-pulse"
                       style={{ backgroundColor: `${topCat?.color || '#64748b'}18` }}
                     >
                       <Lightbulb className="size-4" style={{ color: topCat?.color || '#64748b' }} />
                     </div>
-                    <div className="min-w-0">
-                      <p className="text-xs text-muted-foreground">{topCat ? 'Топ категория' : 'Нет расходов'}</p>
+                    <div className="min-w-0 flex-1 pr-3">
+                      <p className="text-xs leading-tight text-muted-foreground">{topCat ? 'Топ категория' : 'Нет расходов'}</p>
                       <p className="truncate text-sm font-semibold">
                         {topCat?.categoryName || '—'}
                       </p>
@@ -890,14 +890,14 @@ export function DashboardTab() {
               {(() => {
                 const dailyAvg = getDailyAverageSpend(transactions, new Date())
                 return (
-                  <div className="relative flex items-center gap-3 rounded-lg border border-border/50 bg-muted/20 p-3">
-                    <div className="flex size-9 shrink-0 items-center justify-center rounded-lg bg-orange-500/10 insight-icon-pulse">
+                  <div className="relative flex items-start gap-2.5 rounded-lg border border-border/50 bg-muted/20 p-2.5">
+                    <div className="flex size-8 shrink-0 items-center justify-center rounded-lg bg-orange-500/10 insight-icon-pulse">
                       <CalendarDays className="size-4 text-orange-500" />
                     </div>
-                    <div className="min-w-0">
-                      <p className="text-xs text-muted-foreground">Средний расход/день</p>
-                      <p className="text-sm font-semibold">{formatCurrency(dailyAvg, true)}</p>
-                      <p className="text-xs text-muted-foreground">за этот месяц</p>
+                    <div className="min-w-0 flex-1 pr-3">
+                      <p className="text-xs leading-tight text-muted-foreground">Средний расход/день</p>
+                      <p className="text-sm font-semibold leading-tight">{formatCurrency(dailyAvg, true)}</p>
+                      <p className="text-xs leading-tight text-muted-foreground">за этот месяц</p>
                     </div>
                     <TooltipProvider>
                       <Tooltip>
@@ -921,20 +921,20 @@ export function DashboardTab() {
                   <button
                     type="button"
                     onClick={() => navigateToTab('budgets')}
-                    className="relative flex items-center gap-3 rounded-lg border border-border/50 bg-muted/20 p-3 text-left transition-all duration-300 hover:bg-muted/30 hover:scale-[1.02] hover:shadow-sm hover:border-border"
+                    className="relative flex items-start gap-2.5 rounded-lg border border-border/50 bg-muted/20 p-2.5 text-left transition-colors duration-200 hover:bg-muted/30 hover:border-border"
                   >
-                    <div className={`flex size-9 shrink-0 items-center justify-center rounded-lg insight-icon-pulse ${budgetStatus.overBudget > 0 ? 'bg-red-500/10' : 'bg-emerald-500/10'}`}>
+                    <div className={`flex size-8 shrink-0 items-center justify-center rounded-lg insight-icon-pulse ${budgetStatus.overBudget > 0 ? 'bg-red-500/10' : 'bg-emerald-500/10'}`}>
                       <AlertTriangle className="size-4" style={{ color: budgetStatus.overBudget > 0 ? '#ef4444' : '#10b981' }} />
                     </div>
-                    <div className="min-w-0">
-                      <p className="text-xs text-muted-foreground">Бюджет</p>
-                      <p className="text-sm font-semibold">
+                    <div className="min-w-0 flex-1 pr-3">
+                      <p className="text-xs leading-tight text-muted-foreground">Бюджет</p>
+                      <p className="text-sm font-semibold leading-tight">
                         {budgetStatus.underBudget} в норме
                         {budgetStatus.overBudget > 0 && (
                           <span className="text-red-500"> · {budgetStatus.overBudget} превышен</span>
                         )}
                       </p>
-                      <p className="text-xs text-muted-foreground">
+                      <p className="text-xs leading-tight text-muted-foreground">
                         из {budgetStatus.total} категорий
                       </p>
                     </div>
@@ -957,19 +957,19 @@ export function DashboardTab() {
                 const daysSince = getDaysSinceLastLargeExpense(transactions)
                 const streakColor = daysSince === null ? '#10b981' : daysSince >= 7 ? '#10b981' : daysSince >= 3 ? '#f59e0b' : '#ef4444'
                 return (
-                  <div className="relative flex items-center gap-3 rounded-lg border border-border/50 bg-muted/20 p-3">
+                  <div className="relative flex items-start gap-2.5 rounded-lg border border-border/50 bg-muted/20 p-2.5">
                     <div
-                      className="flex size-9 shrink-0 items-center justify-center rounded-lg insight-icon-pulse"
+                      className="flex size-8 shrink-0 items-center justify-center rounded-lg insight-icon-pulse"
                       style={{ backgroundColor: `${streakColor}18` }}
                     >
                       <Flame className="size-4" style={{ color: streakColor }} />
                     </div>
-                    <div className="min-w-0">
-                      <p className="text-xs text-muted-foreground">Без крупных трат</p>
-                      <p className="text-sm font-semibold" style={{ color: streakColor }}>
+                    <div className="min-w-0 flex-1 pr-3">
+                      <p className="text-xs leading-tight text-muted-foreground">Без крупных трат</p>
+                      <p className="text-sm font-semibold leading-tight" style={{ color: streakColor }}>
                         {daysSince === null ? 'Нет данных' : `${daysSince} ${daysSince === 1 ? 'день' : daysSince >= 2 && daysSince <= 4 ? 'дня' : 'дней'}`}
                       </p>
-                      <p className="text-xs text-muted-foreground">&gt;5 000 ₽</p>
+                      <p className="text-xs leading-tight text-muted-foreground">&gt;5 000 ₽</p>
                     </div>
                     <TooltipProvider>
                       <Tooltip>
@@ -1032,17 +1032,17 @@ export function DashboardTab() {
                   <button
                     type="button"
                     onClick={() => setRecurringDialogOpen(true)}
-                    className="flex items-center gap-3 rounded-lg border border-border/50 bg-muted/20 p-3 text-left transition-all duration-300 hover:bg-muted/30 hover:border-primary/30 hover:shadow-sm"
+                    className="flex items-start gap-2.5 rounded-lg border border-border/50 bg-muted/20 p-2.5 text-left transition-colors duration-200 hover:bg-muted/30 hover:border-primary/30"
                   >
-                    <div className="flex size-9 shrink-0 items-center justify-center rounded-lg bg-primary/10">
+                    <div className="flex size-8 shrink-0 items-center justify-center rounded-lg bg-primary/10">
                       <CalendarClock className="size-4 text-primary" />
                     </div>
-                    <div className="min-w-0">
-                      <p className="text-xs text-muted-foreground">Ближайший автоплатёж</p>
+                    <div className="min-w-0 flex-1 pr-3">
+                      <p className="text-xs leading-tight text-muted-foreground">Ближайший автоплатёж</p>
                       <p className="truncate text-sm font-semibold">
                         {nextRt ? nextRt.description : 'Нет'}
                       </p>
-                      <p className="text-xs text-muted-foreground">
+                      <p className="text-xs leading-tight text-muted-foreground">
                         {daysUntil !== null && nextRt
                           ? daysUntil === 0
                             ? 'Сегодня'
@@ -1108,7 +1108,9 @@ export function DashboardTab() {
                       axisLine={false}
                       tickLine={false}
                       tickFormatter={(v: number) =>
-                        v >= 1000 ? `${Math.round(v / 1000)}к` : String(v)
+                        v >= 1000
+                          ? `${(v / 1000).toLocaleString('ru-RU', { maximumFractionDigits: 1 })}к`
+                          : String(v)
                       }
                     />
                     <RechartsTooltip
@@ -1195,7 +1197,7 @@ export function DashboardTab() {
               </div>
 
               {/* Interactive Legend */}
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-x-3 gap-y-1.5 text-xs">
+              <div className="grid grid-cols-1 gap-x-3 gap-y-1.5 text-xs">
                 {categoryTotals.slice(0, 6).map((cat, idx) => (
                   <div
                     key={cat.categoryId}
@@ -1214,14 +1216,14 @@ export function DashboardTab() {
                       }}
                     />
                     <span
-                      className="truncate transition-colors"
+                      className="min-w-0 flex-1 truncate transition-colors"
                       style={{
                         color: activeCategoryIndex === idx ? cat.color : undefined,
                       }}
                     >
                       {cat.categoryName}
                     </span>
-                    <span className="ml-auto font-medium text-foreground">
+                    <span className="ml-auto shrink-0 font-medium text-foreground">
                       {cat.percentage}%
                     </span>
                   </div>
@@ -1360,10 +1362,10 @@ export function DashboardTab() {
 
                         <div className="min-w-0 flex-1 space-y-1.5">
                           <div className="flex items-baseline gap-1">
-                            <span className="text-sm font-semibold">
+                            <span className="text-sm font-semibold leading-tight">
                               {formatCurrency(goal.currentAmount, true)}
                             </span>
-                            <span className="text-xs text-muted-foreground">
+                            <span className="text-xs leading-tight text-muted-foreground">
                               из {formatCurrency(goal.targetAmount, true)}
                             </span>
                           </div>
@@ -1488,7 +1490,7 @@ export function DashboardTab() {
                         <p className="truncate text-sm font-medium">
                           {txn.description}
                         </p>
-                        <p className="text-xs text-muted-foreground">
+                        <p className="text-xs leading-tight text-muted-foreground">
                           {dateStr}
                           <span className="mx-1.5 text-border">·</span>
                           <Badge
@@ -1559,7 +1561,7 @@ export function DashboardTab() {
                     >
                       {savingsRate}%
                     </motion.span>
-                    <span className="text-xs text-muted-foreground">от доходов</span>
+                    <span className="text-xs leading-tight text-muted-foreground">от доходов</span>
                   </div>
                 </div>
 

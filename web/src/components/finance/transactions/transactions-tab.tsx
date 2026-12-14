@@ -1147,7 +1147,7 @@ export function TransactionsTab() {
         {filteredTransactions.length === 0 ? (
           <EmptyState />
         ) : (
-          <div className="overflow-hidden rounded-2xl border border-border/50 bg-white dark:bg-metal-900">
+          <div className="overflow-hidden rounded-2xl bg-white dark:bg-metal-900">
             <Table className="bg-white dark:bg-metal-900">
               <TableHeader>
                 <TableRow>
