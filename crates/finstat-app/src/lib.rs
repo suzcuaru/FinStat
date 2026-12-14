@@ -11,8 +11,10 @@ pub mod currency;
 pub mod demo;
 pub mod dispatch;
 pub mod legacy_import;
+pub mod plugins;
 pub mod startup;
 pub mod store;
+pub mod tinkoff;
 pub mod update;
 
 /// Роль учётной записи.

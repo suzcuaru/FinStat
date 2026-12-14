@@ -7,7 +7,7 @@ pub mod ftp;
 mod manifest;
 pub mod schedule;
 pub mod scheduler;
-mod secret;
+pub(crate) mod secret;
 pub mod settings;
 #[cfg(test)]
 mod test_support;
