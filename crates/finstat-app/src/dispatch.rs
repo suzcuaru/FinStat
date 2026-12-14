@@ -8,7 +8,7 @@ use crate::auth::{RateLimiter, UserRow};
 use crate::backups::{self, BackupStore, MAINTENANCE_MESSAGE};
 use crate::ctx::Ctx;
 use crate::store::{ensure_ledger, seed_default_categories};
-use crate::AppError;
+use crate::{plugins, tinkoff, AppError};
 
 /// Состояние приложения, общее для обработчиков.
 #[derive(Clone)]
@@ -206,6 +206,34 @@ pub async fn dispatch(
         "getSettings" | "getAllSettings" => actions::get_settings(ctx, &user.id).await?,
         "setSetting" => actions::set_setting(ctx, &user.id, v).await?,
 
+        // ─── Плагины (R5-7) ───
+        "listPlugins" => plugins_payload().await,
+        "getTinkoffStatus" => {
+            json!({
+                "pluginId": tinkoff::PLUGIN_ID,
+                "connected": tinkoff::token_set(&ctx.pool).await?,
+            })
+        }
+        "setTinkoffToken" => {
+            actor.require_admin()?;
+            let token = v["token"].as_str().unwrap_or("").trim();
+            if token.is_empty() {
+                return Err(AppError::bad_request("Введите токен Т-Инвестиций"));
+            }
+            if token.len() > 4096 {
+                return Err(AppError::bad_request("Токен Т-Инвестиций слишком длинный"));
+            }
+            let key = state.backups.secret()?;
+            tinkoff::save_token(&ctx.pool, &key, token).await?;
+            json!({ "success": true, "connected": true })
+        }
+        "deleteTinkoffToken" => {
+            actor.require_admin()?;
+            tinkoff::delete_token(&ctx.pool).await?;
+            json!({ "success": true, "connected": false })
+        }
+        "getPortfolio" => portfolio_payload(ctx, &state.backups).await?,
+
         // ─── Администрирование ───
         "listUsers" | "setUserRole" | "setUserPassword" | "deleteUser" => {
             actor.require_admin()?;
@@ -232,6 +260,94 @@ pub async fn dispatch(
         }
     };
     Ok(result)
+}
+
+/// Встроенный плагин Т-Инвестиций: доступен всегда, без загрузки каталога.
+fn built_in_plugin() -> Value {
+    json!({
+        "id": tinkoff::PLUGIN_ID,
+        "name": "Т-Инвестиции",
+        "description": "Счета и позиции брокерского счёта",
+        "version": "1.0.0",
+        "minAppVersion": "0.1.0",
+        "builtIn": true,
+    })
+}
+
+/// Каталог плагинов: встроенный плюс совместимые записи удалённого каталога.
+/// Нет сети — возвращаем встроенный плагин и предупреждение, без ошибки запроса.
+async fn plugins_payload() -> Value {
+    let version = env!("CARGO_PKG_VERSION");
+    let mut items = vec![built_in_plugin()];
+    let mut updated = None;
+    let mut warning = None;
+    match plugins::fetch_catalog().await {
+        Ok(catalog) => {
+            updated = catalog.updated.clone();
+            for plugin in catalog.plugins {
+                if !plugins::is_available(&plugin, version) {
+                    continue;
+                }
+                if items
+                    .iter()
+                    .any(|item| item["id"].as_str() == Some(plugin.id.as_str()))
+                {
+                    continue;
+                }
+                items.push(json!({
+                    "id": plugin.id,
+                    "name": plugin.name,
+                    "description": plugin.description,
+                    "version": plugin.version,
+                    "minAppVersion": plugin.min_app_version,
+                    "builtIn": false,
+                }));
+            }
+        }
+        Err(err) => warning = Some(format!("Каталог плагинов недоступен: {err}")),
+    }
+    json!({ "plugins": items, "updated": updated, "warning": warning })
+}
+
+/// Портфель Т-Инвестиций: счета с позициями. Сетевые ошибки попадают в поле `error`
+/// вместо HTTP 500 — интерфейс показывает понятное состояние.
+async fn portfolio_payload(ctx: &Ctx, backups: &BackupStore) -> Result<Value, AppError> {
+    let key = backups.secret()?;
+    let Some(token) = tinkoff::load_token(&ctx.pool, &key).await? else {
+        return Ok(json!({ "connected": false, "accounts": [], "error": null }));
+    };
+    let accounts = match tinkoff::fetch_accounts(&token).await {
+        Ok(list) => list,
+        Err(err) => return Ok(json!({ "connected": true, "accounts": [], "error": err })),
+    };
+    let mut items = Vec::with_capacity(accounts.len());
+    let mut errors = Vec::new();
+    for account in accounts {
+        let label = account
+            .title
+            .as_deref()
+            .unwrap_or(account.id.as_str())
+            .to_owned();
+        let positions = match tinkoff::fetch_positions(&token, &account.id).await {
+            Ok(list) => list,
+            Err(err) => {
+                errors.push(format!("{label}: {err}"));
+                Vec::new()
+            }
+        };
+        items.push(json!({
+            "id": account.id,
+            "kind": account.kind,
+            "title": account.title,
+            "positions": positions,
+        }));
+    }
+    let error = if errors.is_empty() {
+        None
+    } else {
+        Some(errors.join("; "))
+    };
+    Ok(json!({ "connected": true, "accounts": items, "error": error }))
 }
 
 /// Данные пользователя после массовой замены: `{ success: true, ...данные }`, как в legacy.

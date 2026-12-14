@@ -24,6 +24,7 @@ import {
   Clock,
   Info,
   KeyRound,
+  Briefcase,
 } from 'lucide-react'
 import { useIsMobile } from '@/hooks/use-mobile'
 import { cn } from '@/lib/utils'
@@ -48,7 +49,7 @@ import { useAuthStore } from '@/lib/finance/auth-store'
 import { ChangePasswordDialog } from '@/components/finance/auth/change-password-dialog'
 import { OverlayScrollContainer } from '@/components/ui/overlay-scroll-container'
 
-export type TabId = 'dashboard' | 'transactions' | 'accounts' | 'analytics' | 'budgets' | 'rates' | 'settings'
+export type TabId = 'dashboard' | 'transactions' | 'accounts' | 'portfolio' | 'analytics' | 'budgets' | 'rates' | 'settings'
 
 interface NavItem {
   id: TabId
@@ -61,6 +62,7 @@ const ALL_NAV_ITEMS: NavItem[] = [
   { id: 'dashboard', label: 'Обзор', icon: LayoutDashboard },
   { id: 'transactions', label: 'Транзакции', icon: ArrowLeftRight },
   { id: 'accounts', label: 'Счета', icon: Wallet },
+  { id: 'portfolio', label: 'Портфель', icon: Briefcase },
   { id: 'budgets', label: 'Бюджет', icon: Target },
   { id: 'analytics', label: 'Аналитика', icon: BarChart3 },
   { id: 'rates', label: 'Курсы валют', icon: CircleDollarSign },
@@ -70,6 +72,7 @@ const TAB_TITLES: Record<TabId, string> = {
   dashboard: 'Обзор',
   transactions: 'Транзакции',
   accounts: 'Счета',
+  portfolio: 'Портфель',
   budgets: 'Бюджет',
   analytics: 'Аналитика',
   rates: 'Курсы валют',
@@ -81,6 +84,7 @@ const TAB_SECTIONS: Record<TabId, string> = {
   dashboard: 'Главная',
   transactions: 'Финансы',
   accounts: 'Финансы',
+  portfolio: 'Инвестиции',
   budgets: 'Планирование',
   analytics: 'Аналитика',
   rates: 'Финансы',
@@ -231,9 +235,6 @@ function DesktopSidebar({
 
   return (
     <aside className="fixed bottom-0 left-0 top-[var(--finstat-titlebar-h)] z-30 flex w-[216px] flex-col border-r border-border/50 bg-sidebar overflow-hidden sidebar-gradient">
-      {/* Full-width accent stripe at top */}
-      <div className="absolute top-0 left-0 right-0 h-[2px] bg-gradient-to-r from-primary/80 via-primary to-primary/60 z-10" />
-
       {/* ───── Header: Logo + Brand ───── */}
       <div className="px-3 py-4 shrink-0">
         <div className="flex items-center gap-3">
@@ -410,7 +411,7 @@ function MobileBottomBar({
   const primaryItems = navItems.filter((item) => PRIMARY_IDS.includes(item.id))
 
   return (
-    <div className="fixed bottom-0 left-0 right-0 z-50 border-t border-border/30 bg-card/50 backdrop-blur-2xl mobile-bottom-bar pb-safe shadow-[0_-4px_20px_-4px_oklch(0_0_0/0.06)] dark:shadow-[0_-4px_20px_-4px_oklch(0_0_0/0.2)]">
+    <div className="fixed bottom-0 left-0 right-0 z-50 border-t border-border/30 bg-card mobile-bottom-bar pb-safe shadow-[0_-4px_20px_-4px_oklch(0_0_0/0.06)] dark:shadow-[0_-4px_20px_-4px_oklch(0_0_0/0.2)]">
       <nav className="flex items-center justify-around px-1 py-1 max-w-[480px] mx-auto">
         {primaryItems.map((item) => {
           const Icon = item.icon
@@ -631,7 +632,7 @@ function StatusBar() {
   const timeStr = now.toLocaleTimeString('ru-RU', { hour: '2-digit', minute: '2-digit', second: '2-digit' })
 
   return (
-    <footer className="sticky bottom-0 z-20 flex items-center justify-between border-t border-border/30 bg-card/50 backdrop-blur-2xl px-4 h-9 select-none shadow-[0_-2px_12px_-2px_oklch(0_0_0/0.05)] dark:shadow-[0_-2px_12px_-2px_oklch(0_0_0/0.2)] status-bar-glass">
+    <footer className="sticky bottom-0 z-20 flex items-center justify-between border-t border-border/30 bg-card px-4 h-9 select-none shadow-[0_-2px_12px_-2px_oklch(0_0_0/0.05)] dark:shadow-[0_-2px_12px_-2px_oklch(0_0_0/0.2)]">
       {/* Left spacer */}
       <div className="flex items-center gap-3" />
 

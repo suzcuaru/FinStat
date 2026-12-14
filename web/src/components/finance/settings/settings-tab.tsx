@@ -47,6 +47,7 @@ import {
   FileJson,
   FileSpreadsheet,
   ShieldCheck,
+  Puzzle,
 } from 'lucide-react'
 
 import { useFinanceStore } from '@/lib/finance/store'
@@ -63,6 +64,7 @@ import { Label } from '@/components/ui/label'
 import { ColorPicker } from '@/components/finance/ui/color-picker'
 import { Switch } from '@/components/ui/switch'
 import { Skeleton } from '@/components/ui/skeleton'
+import { PluginsSettings } from '@/components/finance/settings/plugins-settings'
 import { Slider } from '@/components/ui/slider'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import {
@@ -936,7 +938,7 @@ function CategoryManagementModal({
 /* ------------------------------------------------------------------ */
 /*  Sub-tab definitions                                                 */
 /* ------------------------------------------------------------------ */
-type SettingsSubTab = 'categories' | 'general' | 'appearance' | 'notifications' | 'data' | 'currency' | 'admin' | 'about'
+type SettingsSubTab = 'categories' | 'general' | 'appearance' | 'notifications' | 'data' | 'currency' | 'plugins' | 'admin' | 'about'
 
 const SETTINGS_SUB_TABS: { value: SettingsSubTab; label: string; icon: React.ComponentType<{ className?: string }> }[] = [
   { value: 'categories', label: 'Категории', icon: Tag },
@@ -945,6 +947,7 @@ const SETTINGS_SUB_TABS: { value: SettingsSubTab; label: string; icon: React.Com
   { value: 'notifications', label: 'Уведомления', icon: Bell },
   { value: 'data', label: 'Данные', icon: Database },
   { value: 'currency', label: 'Валюта', icon: CircleDollarSign },
+  { value: 'plugins', label: 'Плагины', icon: Puzzle },
   { value: 'admin', label: 'Администрирование', icon: ShieldCheck },
   { value: 'about', label: 'О приложении', icon: Info },
 ]
@@ -952,7 +955,13 @@ const SETTINGS_SUB_TABS: { value: SettingsSubTab; label: string; icon: React.Com
 /* ------------------------------------------------------------------ */
 /*  Main Component                                                      */
 /* ------------------------------------------------------------------ */
-export function SettingsTab() {
+export function SettingsTab({
+  initialSubTab,
+  onOpenPortfolio,
+}: {
+  initialSubTab?: SettingsSubTab
+  onOpenPortfolio?: () => void
+} = {}) {
   const hydrated = useHydrated()
   const { resolvedTheme, setTheme } = useTheme()
   const isDark = resolvedTheme === 'dark'
@@ -973,7 +982,7 @@ export function SettingsTab() {
   } = useFinanceStore()
 
   // Active sub-tab
-  const [activeSubTab, setActiveSubTab] = useState<SettingsSubTab>('categories')
+  const [activeSubTab, setActiveSubTab] = useState<SettingsSubTab>(initialSubTab ?? 'categories')
 
   // «Администрирование» — только для администратора (сервер всё равно проверяет права)
   const visibleSubTabs = React.useMemo(
@@ -2281,6 +2290,18 @@ export function SettingsTab() {
               </CardContent>
             </Card>
           </motion.div>
+        </motion.div>
+      )}
+
+      {activeSubTab === 'plugins' && (
+        <motion.div
+          key="plugins"
+          className="space-y-6"
+          variants={containerVariants}
+          initial="hidden"
+          animate="visible"
+        >
+          <PluginsSettings onOpenPortfolio={onOpenPortfolio} />
         </motion.div>
       )}
 

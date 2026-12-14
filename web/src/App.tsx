@@ -14,6 +14,7 @@ import { AccountsTab } from '@/components/finance/accounts/accounts-tab'
 import { AnalyticsTab } from '@/components/finance/analytics/analytics-tab'
 import { BudgetsTab } from '@/components/finance/budgets/budgets-tab'
 import { SettingsTab } from '@/components/finance/settings/settings-tab'
+import { PortfolioTab } from '@/components/finance/portfolio/portfolio-tab'
 import { RestoreBackupDialog } from '@/components/finance/settings/restore-backup-dialog'
 import { CurrencyRatesTab } from '@/components/finance/currency/currency-rates-tab'
 import { useToast } from '@/hooks/use-toast'
@@ -44,6 +45,8 @@ const SYSTEM_CHECKS: Array<{ label: string; delay: number }> = [
 
 export default function App() {
   const [activeTab, setActiveTab] = useState<TabId>('dashboard')
+  // Переход из «Портфеля» сразу на подвкладку «Плагины» в Настройках
+  const [settingsTarget, setSettingsTarget] = useState<'plugins' | undefined>(undefined)
   const { accounts, transactions, categories, initializeDemoData, initializeFromDB, generateRecurringTransactions, isLoading } =
     useFinanceStore()
   const { isAuthenticated, onboardingCompleted, completeOnboarding, loadAuth, skipDemoData } = useAuthStore()
@@ -213,7 +216,14 @@ export default function App() {
 
   // Tab change handler that also clears status content
   const handleTabChange = useCallback((tab: TabId) => {
+    if (tab === 'settings') setSettingsTarget(undefined)
     setActiveTab(tab)
+    setStatusContent(null)
+  }, [])
+
+  const openPlugins = useCallback(() => {
+    setSettingsTarget('plugins')
+    setActiveTab('settings')
     setStatusContent(null)
   }, [])
 
@@ -363,6 +373,8 @@ export default function App() {
         return <TransactionsTab />
       case 'accounts':
         return <AccountsTab />
+      case 'portfolio':
+        return <PortfolioTab onOpenPlugins={openPlugins} />
       case 'budgets':
         return <BudgetsTab />
       case 'analytics':
@@ -370,7 +382,13 @@ export default function App() {
       case 'rates':
         return <CurrencyRatesTab />
       case 'settings':
-        return <SettingsTab />
+        return (
+          <SettingsTab
+            key={settingsTarget ?? 'settings'}
+            initialSubTab={settingsTarget}
+            onOpenPortfolio={() => setActiveTab('portfolio')}
+          />
+        )
       default:
         return <DashboardTab />
     }
