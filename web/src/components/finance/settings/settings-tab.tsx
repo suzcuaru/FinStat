@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useCallback, useRef } from 'react'
-import { useTheme } from 'next-themes'
+import { useTheme } from '@/components/providers/providers'
 import { motion } from 'framer-motion'
 import {
   Settings,
@@ -1437,15 +1437,15 @@ export function SettingsTab() {
         {/* Desktop horizontal tabs */}
         <div className="hidden sm:block">
           <Tabs value={activeSubTab} onValueChange={(v) => setActiveSubTab(v as SettingsSubTab)}>
-            <TabsList className="w-full">
+            <TabsList className="flex w-full justify-start overflow-x-auto">
               {visibleSubTabs.map((tab) => {
                 const TabIcon = tab.icon
                 return (
-                  <TabsTrigger key={tab.value} value={tab.value} className="flex-1 gap-1.5">
-                    <TabIcon className="size-3.5" />
-                    {/* Подписи только на широкой раскладке: восемь вкладок с подписями шире
-                        области содержимого и раньше выталкивали её за край (R5-3b) */}
-                    <span className="hidden xl:inline">{tab.label}</span>
+                  <TabsTrigger key={tab.value} value={tab.value} className="shrink-0 gap-1.5 px-2.5">
+                    <TabIcon className="size-3.5 shrink-0" />
+                    {/* Полные подписи не влезают в 960 px — панель прокручивается
+                        по горизонтали, без обрезания текста и потери вкладок. */}
+                    <span className="whitespace-nowrap">{tab.label}</span>
                   </TabsTrigger>
                 )
               })}

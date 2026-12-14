@@ -1,5 +1,5 @@
 import React, { useMemo, useState, useEffect } from 'react'
-import { useTheme } from 'next-themes'
+import { useTheme } from '@/components/providers/providers'
 import { motion } from 'framer-motion'
 import { apiGetPath } from '@/lib/finance/api'
 import {
@@ -56,6 +56,7 @@ import {
 import DonutChart, { type DonutSegment } from '@/components/ui/donut-chart'
 
 import { format as formatDateUtil } from 'date-fns'
+import { startOfMonth, subMonths } from 'date-fns'
 import { ru as ruLocale } from 'date-fns/locale'
 import { useFinanceStore } from '@/lib/finance/store'
 import {
@@ -210,7 +211,7 @@ function SummaryCard({
             <span style={{ color: isPositive ? '#10b981' : '#ef4444' }}>
               {formatPct(change)}
             </span>
-            <span className="text-muted-foreground">vs прошлый месяц</span>
+            <span className="text-muted-foreground">к прошлому месяцу</span>
           </div>
         </CardContent>
       </Card>
@@ -396,7 +397,7 @@ function CurrencyBalanceCard({
                   <span style={{ color: isPositive ? '#10b981' : '#ef4444' }}>
                     {formatPct(balanceChange)}
                   </span>
-                  <span className="text-muted-foreground">vs прошлый месяц</span>
+                  <span className="text-muted-foreground">к прошлому месяцу</span>
                 </div>
               </CardContent>
             </Card>
@@ -598,21 +599,21 @@ export function DashboardTab() {
   /* ---- Derived data ---- */
   const totalBalance = useMemo(() => getTotalBalance(accounts), [accounts])
 
-  // Find the most recent month that has transactions (fallback if current month is empty)
+  // Find the most recent month that has transactions (fallback if current month is empty).
+  // Always start from the 1st of a month: setMonth() on the 31st overflows into the next month.
   const activeMonthDate = useMemo(() => {
-    const now = new Date()
-    const currentMonthIncome = getMonthlyIncome(transactions, now)
-    const currentMonthExpenses = getMonthlyExpenses(transactions, now)
-    if (currentMonthIncome > 0 || currentMonthExpenses > 0) return now
+    const current = startOfMonth(new Date())
+    const currentMonthIncome = getMonthlyIncome(transactions, current)
+    const currentMonthExpenses = getMonthlyExpenses(transactions, current)
+    if (currentMonthIncome > 0 || currentMonthExpenses > 0) return current
     // Find the last month with transactions
     for (let i = 1; i <= 12; i++) {
-      const d = new Date()
-      d.setMonth(d.getMonth() - i)
+      const d = subMonths(current, i)
       const inc = getMonthlyIncome(transactions, d)
       const exp = getMonthlyExpenses(transactions, d)
       if (inc > 0 || exp > 0) return d
     }
-    return now
+    return current
   }, [transactions])
 
   // Whether we are showing a non-current month
@@ -863,7 +864,7 @@ export function DashboardTab() {
                       <Lightbulb className="size-4" style={{ color: topCat?.color || '#64748b' }} />
                     </div>
                     <div className="min-w-0">
-                      <p className="text-xs text-muted-foreground">Топ категория</p>
+                      <p className="text-xs text-muted-foreground">{topCat ? 'Топ категория' : 'Нет расходов'}</p>
                       <p className="truncate text-sm font-semibold">
                         {topCat?.categoryName || '—'}
                       </p>
@@ -887,7 +888,7 @@ export function DashboardTab() {
 
               {/* Daily average spend */}
               {(() => {
-                const dailyAvg = getDailyAverageSpend(transactions, activeMonthDate)
+                const dailyAvg = getDailyAverageSpend(transactions, new Date())
                 return (
                   <div className="relative flex items-center gap-3 rounded-lg border border-border/50 bg-muted/20 p-3">
                     <div className="flex size-9 shrink-0 items-center justify-center rounded-lg bg-orange-500/10 insight-icon-pulse">

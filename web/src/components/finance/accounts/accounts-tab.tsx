@@ -758,11 +758,15 @@ function AccountListRow({
   icon: Icon,
   onEdit,
   onDelete,
+  showStatusColumn,
+  showCreditColumn,
 }: {
   account: Account
   icon: React.ComponentType<{ className?: string; style?: React.CSSProperties }>
   onEdit: (account: Account) => void
   onDelete: (account: Account) => void
+  showStatusColumn: boolean
+  showCreditColumn: boolean
 }) {
   const typeLabel = getTypeLabel(account.type)
   const isCredit = account.type === 'credit'
@@ -873,6 +877,7 @@ function AccountListRow({
       </TableCell>
 
       {/* Status indicators — desktop only */}
+      {showStatusColumn && (
       <TableCell className="hidden md:table-cell">
         <div className="flex items-center gap-1.5">
           {account.excludeFromBalance && (
@@ -894,8 +899,10 @@ function AccountListRow({
           )}
         </div>
       </TableCell>
+      )}
 
       {/* Credit info — desktop only */}
+      {showCreditColumn && (
       <TableCell className="hidden lg:table-cell">
         {isCredit && creditLimit > 0 ? (
           <div className="flex items-center gap-2 min-w-[120px]">
@@ -921,6 +928,7 @@ function AccountListRow({
           <span className="text-xs text-muted-foreground">—</span>
         ) : null}
       </TableCell>
+      )}
 
       {/* Actions */}
       <TableCell className="w-24 text-right pr-4">
@@ -1048,6 +1056,16 @@ function AccountsTable({
     return result
   }, [accounts, typeFilter, sortField, sortDirection])
 
+  // Колонки «Статус» и «Кредит» показываем только если в выборке есть такие данные
+  const hasStatusData = useMemo(
+    () => filteredAccounts.some((a) => a.excludeFromBalance || a.type === 'credit'),
+    [filteredAccounts],
+  )
+  const hasCreditData = useMemo(
+    () => filteredAccounts.some((a) => a.type === 'credit' && (a.creditLimit ?? 0) > 0),
+    [filteredAccounts],
+  )
+
   // Compute unique types present in accounts for the filter
   const availableTypes = useMemo(() => {
     const types = new Set(accounts.map((a) => a.type))
@@ -1125,15 +1143,19 @@ function AccountsTable({
                 className="hidden sm:table-cell"
                 align="right"
               />
-              <TableHead className="hidden md:table-cell">Статус</TableHead>
-              <TableHead className="hidden lg:table-cell">Кредит</TableHead>
+              {hasStatusData && (
+                <TableHead className="hidden md:table-cell">Статус</TableHead>
+              )}
+              {hasCreditData && (
+                <TableHead className="hidden lg:table-cell">Кредит</TableHead>
+              )}
               <TableHead className="w-24 pr-4" />
             </TableRow>
           </TableHeader>
           <TableBody>
             {filteredAccounts.length === 0 ? (
               <TableRow>
-                <TableCell colSpan={7} className="h-24 text-center text-muted-foreground">
+                <TableCell colSpan={5 + (hasStatusData ? 1 : 0) + (hasCreditData ? 1 : 0)} className="h-24 text-center text-muted-foreground">
                   {typeFilter !== 'all'
                     ? 'Нет счетов выбранного типа'
                     : 'Нет счетов'
@@ -1150,6 +1172,8 @@ function AccountsTable({
                     icon={Icon}
                     onEdit={onEdit}
                     onDelete={onDelete}
+                    showStatusColumn={hasStatusData}
+                    showCreditColumn={hasCreditData}
                   />
                 )
               })

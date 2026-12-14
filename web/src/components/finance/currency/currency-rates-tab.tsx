@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useCallback, useMemo } from 'react'
-import { useTheme } from 'next-themes'
+import { useTheme } from '@/components/providers/providers'
 import { motion, AnimatePresence } from 'framer-motion'
 import { apiGetPath } from '@/lib/finance/api'
 import {

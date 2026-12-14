@@ -151,6 +151,11 @@ export function TransactionFormDialog({
       addTransaction(txnData)
     }
 
+    // Снимаем фокус с поля до закрытия: иначе Radix прячет диалог в
+    // aria-hidden, когда фокус ещё внутри, и пишет предупреждение в консоль
+    if (document.activeElement instanceof HTMLElement) {
+      document.activeElement.blur()
+    }
     onOpenChange(false)
   }, [form, editingTransaction, validate, addTransaction, updateTransaction, onOpenChange])
 

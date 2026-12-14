@@ -221,11 +221,9 @@ function typeLabel(type: TransactionType): string {
   return type === 'income' ? 'Доход' : type === 'expense' ? 'Расход' : 'Перевод'
 }
 
-/** Pluralize operation count in Russian */
-function pluralizeOps(n: number): string {
-  if (n === 1) return 'опер.'
-  if (n >= 2 && n <= 4) return 'опер.'
-  return 'опер.'
+/** Format operation count: "1 опер." / "2 опер." — в русском сокращение не склоняется */
+function formatOpsCount(n: number): string {
+  return `${n} опер.`
 }
 
 /** Compute page numbers with ellipsis for pagination */
@@ -270,7 +268,7 @@ function buildDateGroupInfo(dateKey: string, txns: Transaction[]) {
 
   const label = relative ? `${relative}, ${header}` : header
   const totalStr = `${groupTotal >= 0 ? '+' : ''}${formatCurrency(Math.abs(groupTotal))}`
-  const info = `${txns.length} ${pluralizeOps(txns.length)} · ${totalStr}`
+  const info = `${formatOpsCount(txns.length)} · ${totalStr}`
 
   return { label, info }
 }
@@ -293,9 +291,6 @@ function TransactionRow({
   selectionMode,
   isSelected,
   onToggleSelect,
-  isFirstInGroup,
-  dateGroupLabel,
-  dateGroupInfo,
 }: {
   txn: Transaction
   onEdit: (txn: Transaction) => void
@@ -308,17 +303,12 @@ function TransactionRow({
   selectionMode: boolean
   isSelected: boolean
   onToggleSelect: (id: string) => void
-  isFirstInGroup: boolean
-  dateGroupLabel: string | null
-  dateGroupInfo: string | null
 }) {
   const { display: amountDisplay, colorClass } = formatTransactionAmount(txn.type, txn.amount)
 
   return (
     <TableRow
-      className={`group ${
-        isFirstInGroup ? 'border-t-2 border-t-border/60' : ''
-      } ${isSelected ? 'bg-emerald-50/50 dark:bg-emerald-950/20' : ''}`}
+      className={`group ${isSelected ? 'bg-emerald-50/50 dark:bg-emerald-950/20' : ''}`}
     >
       {selectionMode && (
         <TableCell className="w-10 pl-6 pr-0">
@@ -330,18 +320,6 @@ function TransactionRow({
         </TableCell>
       )}
       <TableCell className="capitalize">
-        {isFirstInGroup && dateGroupLabel && (
-          <div className="flex items-center gap-2 -mt-0.5 mb-1">
-            <span className="text-body-5 font-semibold text-muted-foreground">
-              {dateGroupLabel}
-            </span>
-            {dateGroupInfo && (
-              <span className="text-body-5 text-muted-foreground/70">
-                {dateGroupInfo}
-              </span>
-            )}
-          </div>
-        )}
         <span className="font-medium text-foreground normal-case">
           {txn.description}
         </span>
@@ -560,7 +538,7 @@ function DateSeparatorMobile({
         {headerLabel}
       </span>
       <span className="ml-auto text-body-5 text-muted-foreground/70 shrink-0">
-        {txns.length} {pluralizeOps(txns.length)}
+        {formatOpsCount(txns.length)}
         {' · '}
         <span className={groupTotal >= 0 ? 'text-emerald-600 dark:text-emerald-400' : 'text-red-600 dark:text-red-400'}>
           {groupTotal >= 0 ? '+' : ''}{formatCurrency(Math.abs(groupTotal))}
@@ -1184,30 +1162,44 @@ export function TransactionsTab() {
               <TableBody>
                 {dateGroups.map((group) => {
                   const { label: dateLabel, info: dateInfo } = buildDateGroupInfo(group.dateKey, group.txns)
-                  return group.txns.map((txn, txnIdx) => {
-                    const info = resolveTxnInfo(txn)
-                    const isFirst = txnIdx === 0
-
-                    return (
-                      <TransactionRow
-                        key={txn.id}
-                        txn={txn}
-                        onEdit={handleEdit}
-                        onDelete={handleDelete}
-                        onDuplicate={handleDuplicate}
-                        categoryName={info.catName}
-                        categoryColor={info.catColor}
-                        accountName={info.accName}
-                        toAccountName={info.toAccName}
-                        selectionMode={selectionMode}
-                        isSelected={selectedIds.has(txn.id)}
-                        onToggleSelect={toggleSelect}
-                        isFirstInGroup={isFirst}
-                        dateGroupLabel={isFirst ? dateLabel : null}
-                        dateGroupInfo={isFirst ? dateInfo : null}
-                      />
-                    )
-                  })
+                  return (
+                    <React.Fragment key={group.dateKey}>
+                      <TableRow className="hover:bg-transparent">
+                        <TableCell
+                          colSpan={selectionMode ? 6 : 5}
+                          className="bg-muted/40 px-6 py-2"
+                        >
+                          <div className="flex items-center justify-between gap-3">
+                            <span className="text-body-5 font-semibold text-muted-foreground">
+                              {dateLabel}
+                            </span>
+                            <span className="text-body-5 text-muted-foreground/70">
+                              {dateInfo}
+                            </span>
+                          </div>
+                        </TableCell>
+                      </TableRow>
+                      {group.txns.map((txn) => {
+                        const info = resolveTxnInfo(txn)
+                        return (
+                          <TransactionRow
+                            key={txn.id}
+                            txn={txn}
+                            onEdit={handleEdit}
+                            onDelete={handleDelete}
+                            onDuplicate={handleDuplicate}
+                            categoryName={info.catName}
+                            categoryColor={info.catColor}
+                            accountName={info.accName}
+                            toAccountName={info.toAccName}
+                            selectionMode={selectionMode}
+                            isSelected={selectedIds.has(txn.id)}
+                            onToggleSelect={toggleSelect}
+                          />
+                        )
+                      })}
+                    </React.Fragment>
+                  )
                 })}
               </TableBody>
             </Table>

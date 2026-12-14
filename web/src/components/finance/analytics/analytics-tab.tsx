@@ -1,5 +1,5 @@
 import React, { useMemo, useState, useEffect } from 'react'
-import { useTheme } from 'next-themes'
+import { useTheme } from '@/components/providers/providers'
 import { motion, AnimatePresence } from 'framer-motion'
 import { startOfMonth, endOfMonth, subMonths, parseISO, eachDayOfInterval, format } from 'date-fns'
 import {
@@ -726,7 +726,7 @@ export function AnalyticsTab() {
             <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-2">
               <div className="flex items-center gap-2">
                 <BarChart3 className="size-4.5 text-muted-foreground" />
-                <CardTitle className="text-base">Доходы vs Расходы</CardTitle>
+                <CardTitle className="text-base">Доходы и расходы</CardTitle>
               </div>
               <div className="flex items-center gap-4 text-xs text-muted-foreground">
                 <span className="flex items-center gap-1.5">
@@ -1303,7 +1303,7 @@ export function AnalyticsTab() {
                 <div className="text-xs text-muted-foreground">
                   Чистые сбережения
                   <span className="mx-1">·</span>
-                  vs прошлый месяц
+                  к прошлому месяцу
                 </div>
                 <div className="mt-1.5 flex items-center gap-1">
                   {momChange >= 0 ? (

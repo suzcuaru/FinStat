@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useCallback, useMemo } from 'react'
-import { useTheme } from 'next-themes'
+import { useTheme } from '@/components/providers/providers'
 import { motion, AnimatePresence } from 'framer-motion'
 import {
   LayoutDashboard,
@@ -242,7 +242,7 @@ function DesktopSidebar({
           </div>
           <div className="flex flex-col min-w-0">
             <span className="text-base font-bold tracking-tight leading-none">
-              Fin<span className="text-primary">Flow</span>
+              Fin<span className="text-primary">Stat</span>
             </span>
             <span className="text-[10px] text-muted-foreground font-medium leading-none mt-0.5">
               Финансовый трекер
