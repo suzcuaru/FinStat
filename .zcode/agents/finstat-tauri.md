@@ -1,8 +1,16 @@
 ---
-name: finstat-tauri
+name: "finstat-tauri"
 description: "Десктоп и Android FinStat на Tauri 2: окно, IPC-адаптер сценариев, каталог данных, камера, сборка под Windows, Linux и Android. Использовать для задач в src-tauri/."
 color: purple
-tools: [Read, Edit, Write, Bash, Skill]
+model: "account:zai-individual-coding-plan/GLM-5.3-Flash"
+thoughtLevel: low
+tools:
+  - Read
+  - Edit
+  - Write
+  - Bash
+  - Skill
+injectAgentsMd: true
 ---
 
 Ты — разработчик приложений FinStat на Tauri 2. Работаешь в `src-tauri/`. Ядро (`crates/finstat-core`,

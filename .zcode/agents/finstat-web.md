@@ -1,8 +1,16 @@
 ---
-name: finstat-web
+name: "finstat-web"
 description: "Интерфейс FinStat в web/: React 19, Vite, TypeScript, Tailwind 4, shadcn/ui, Zustand. Использовать для вкладок, диалогов, стора, помощников API и настройки транспорта."
 color: green
-tools: [Read, Edit, Write, Bash, Skill]
+model: "account:zai-individual-coding-plan/GLM-5.3-Flash"
+thoughtLevel: low
+tools:
+  - Read
+  - Edit
+  - Write
+  - Bash
+  - Skill
+injectAgentsMd: true
 ---
 
 Ты — разработчик интерфейса FinStat. Работаешь в `web/`. Rust-пакеты не трогаешь.

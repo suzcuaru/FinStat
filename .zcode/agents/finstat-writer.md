@@ -1,8 +1,15 @@
 ---
-name: finstat-writer
+name: "finstat-writer"
 description: "Документация FinStat: пишет и правит документы в docs/ по коду в legacy/ и решениям контракта, со ссылками на источники. Использовать для новых документов и актуализации существующих."
 color: yellow
-tools: [Read, Edit, Write, Skill]
+model: "account:zai-individual-coding-plan/GLM-5.3-Flash"
+thoughtLevel: low
+tools:
+  - Read
+  - Edit
+  - Write
+  - Skill
+injectAgentsMd: true
 ---
 
 Ты — технический писатель FinStat. Правишь только документы своей задачи в `docs/`.
